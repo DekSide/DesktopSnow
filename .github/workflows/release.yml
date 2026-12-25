@@ -1,0 +1,46 @@
+name: Build & Release DesktopSnow
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.2.0)'
+        required: true
+        default: 'v2.2.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build DesktopSnow & Installer
+        shell: cmd
+        run: |
+          call build.bat
+          call build_setup.bat
+
+      - name: Run Self-Test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath build\DesktopSnow.exe -ArgumentList '--self-test' -Wait -PassThru
+          Write-Host "Self-test exit code: $($p.ExitCode)"
+
+      - name: Upload Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: DesktopSnow ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            DesktopSnow-Setup.exe
+            build/DesktopSnow.exe
