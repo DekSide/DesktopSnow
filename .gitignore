@@ -1,0 +1,20 @@
+# Build artifacts
+build/
+*.obj
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.old*.exe
+
+# Local scratch & logs
+*.log
+selftest*.txt
+*.dsnow
+
+# Visual Studio / Editor
+.vs/
+.vscode/
+*.user
+*.suo

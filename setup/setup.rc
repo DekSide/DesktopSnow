@@ -1,0 +1,4 @@
+#include <windows.h>
+
+1 ICON "..\\src\\app.ico"
+201 RCDATA "..\\build\\DesktopSnow.exe"
