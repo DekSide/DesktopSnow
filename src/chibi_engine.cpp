@@ -151,6 +151,12 @@ const wchar_t* ChibiEngine::GetChibiDisplayName(ChibiType type) {
     case ChibiType::Claude:     return L"\u041c\u0438\u043d\u0438-\u041a\u043b\u043e\u0434";
     case ChibiType::Gpt:        return L"\u041c\u0438\u043d\u0438-\u0414\u0436\u0438\u043f\u0438\u0442\u0438";
     case ChibiType::Gemini:     return L"\u041c\u0438\u043d\u0438-\u0413\u0435\u043c\u0438\u043d\u0438";
+    case ChibiType::Pudge:      return L"\u041f\u0443\u0434\u0436 (Dota)";
+    case ChibiType::Invoker:    return L"\u0418\u043d\u0432\u043e\u043a\u0435\u0440 (Dota)";
+    case ChibiType::AntiMage:   return L"\u0410\u043d\u0442\u0438-\u041c\u0430\u0433 (Dota)";
+    case ChibiType::Juggernaut: return L"\u0414\u0436\u0430\u0433\u0433\u0435\u0440 (Dota)";
+    case ChibiType::ShadowFiend: return L"\u0421\u0424 (Dota)";
+    case ChibiType::CrystalMaiden: return L"\u0426\u041c (Dota)";
     default:                    return L"\u0427\u0438\u0431\u0438";
     }
 }
@@ -163,13 +169,19 @@ ReturnAnimKind GetReturnAnimFor(ChibiType type) {
     case ChibiType::Homelander: return ReturnAnimKind::JetFlight;
     case ChibiType::Omen:
     case ChibiType::NoobSaibot:
+    case ChibiType::ShadowFiend:
     case ChibiType::Gpt:        return ReturnAnimKind::ShadowPortal;
-    case ChibiType::Naruto:     return ReturnAnimKind::SmokeDash;
+    case ChibiType::Naruto:
+    case ChibiType::Juggernaut: return ReturnAnimKind::SmokeDash;
     case ChibiType::Jett:       return ReturnAnimKind::WindUpdraft;
-    case ChibiType::Pikachu:    return ReturnAnimKind::LightningZip;
+    case ChibiType::Pikachu:
+    case ChibiType::AntiMage:   return ReturnAnimKind::LightningZip;
     case ChibiType::MoonKnight:
+    case ChibiType::CrystalMaiden:
     case ChibiType::Gemini:     return ReturnAnimKind::CrescentGlide;
-    case ChibiType::Batman:     return ReturnAnimKind::GrappleZip;
+    case ChibiType::Batman:
+    case ChibiType::Pudge:      return ReturnAnimKind::GrappleZip;
+    case ChibiType::Invoker:    return ReturnAnimKind::JetFlight;
     default:                    return ReturnAnimKind::ArcLeap;
     }
 }
@@ -196,6 +208,12 @@ ChibiType ChibiEngine::GetGuestPartner(ChibiType host, int altSeed) {
     case ChibiType::Claude:     return alt ? ChibiType::Gemini : ChibiType::Gpt;
     case ChibiType::Gpt:        return alt ? ChibiType::Claude : ChibiType::Gemini;
     case ChibiType::Gemini:     return alt ? ChibiType::Claude : ChibiType::Gpt;
+    case ChibiType::Pudge:      return alt ? ChibiType::CrystalMaiden : ChibiType::ShadowFiend;
+    case ChibiType::Invoker:    return alt ? ChibiType::ShadowFiend : ChibiType::AntiMage;
+    case ChibiType::AntiMage:   return alt ? ChibiType::Invoker : ChibiType::Juggernaut;
+    case ChibiType::Juggernaut: return alt ? ChibiType::CrystalMaiden : ChibiType::AntiMage;
+    case ChibiType::ShadowFiend: return alt ? ChibiType::Invoker : ChibiType::Pudge;
+    case ChibiType::CrystalMaiden: return alt ? ChibiType::Juggernaut : ChibiType::Pudge;
     default:                    return ChibiType::Deadpool;
     }
 }
@@ -208,7 +226,9 @@ DuoRelation ChibiEngine::GetDuoRelation(ChibiType a, ChibiType b) {
         pairIs(ChibiType::Scorpion, ChibiType::SubZero) ||
         pairIs(ChibiType::SubZero, ChibiType::NoobSaibot) ||
         pairIs(ChibiType::Scorpion, ChibiType::NoobSaibot) ||
-        pairIs(ChibiType::Homelander, ChibiType::Batman)) {
+        pairIs(ChibiType::Homelander, ChibiType::Batman) ||
+        pairIs(ChibiType::Invoker, ChibiType::AntiMage) ||
+        pairIs(ChibiType::Invoker, ChibiType::ShadowFiend)) {
         return DuoRelation::Rivals;
     }
     if (pairIs(ChibiType::Pikachu, ChibiType::IronMan) ||
@@ -220,7 +240,9 @@ DuoRelation ChibiEngine::GetDuoRelation(ChibiType a, ChibiType b) {
         pairIs(ChibiType::Claude, ChibiType::Gpt) ||
         pairIs(ChibiType::Gpt, ChibiType::Gemini) ||
         pairIs(ChibiType::IronMan, ChibiType::Gpt) ||
-        pairIs(ChibiType::Gojo, ChibiType::Gemini)) {
+        pairIs(ChibiType::Gojo, ChibiType::Gemini) ||
+        pairIs(ChibiType::Pudge, ChibiType::ShadowFiend) ||
+        pairIs(ChibiType::Juggernaut, ChibiType::CrystalMaiden)) {
         return DuoRelation::PowerCombo;
     }
     return DuoRelation::Friends;
@@ -1373,6 +1395,125 @@ void ChibiEngine::Draw(const ChibiCanvas& canvas, ChibiType type, float cx, floa
         FillTri(canvas, s1x + 2.8f * s, s1y, s1x, s1y - 0.9f * s, s1x, s1y + 0.9f * s, alpha, 255, 168, 204);
         DrawEyeOverlays(canvas, cx - 3.2f * s, cx + 3.2f * s, hy + 0.1f * s, s * 0.95f, alpha, false, 226, 242, 255, blinkAmt, lookX, lookY);
         DrawCuteMouth(canvas, cx, hy + 3.5f * s, s, alpha);
+        break;
+    }
+
+    case ChibiType::Pudge: {
+        // Пудж (Dota 2): rotund butcher apron, olive-pale stitched skin, curved meat hook & green rot puffs!
+        float rotP = 0.5f + 0.5f * sinf(m_animTime * 3.0f);
+        FillCircle(canvas, cx - 8.2f * s, bodyY - 1.0f * s, (3.2f + rotP * 1.4f) * s, A(68), 118, 178, 72);
+        FillCircle(canvas, cx + 8.4f * s, bodyY - 2.0f * s, (2.8f + rotP * 1.2f) * s, A(58), 108, 166, 66);
+        // Curved meat hook right hand
+        DrawCapsule(canvas, cx + 6.5f * s, bodyY - 1.0f * s, cx + 10.6f * s, bodyY - 5.2f * s, 1.0f * s, alpha, 172, 182, 194);
+        DrawRingArc(canvas, cx + 9.2f * s, bodyY - 6.8f * s, 2.6f * s, 0.95f * s, alpha, 212, 220, 230);
+        // Chubby torso + stained apron
+        FillShadedEllipse(canvas, cx, bodyY + 0.6f * s, 8.6f * s, 5.6f * s, alpha, 152, 166, 128, 96, 108, 78);
+        FillRoundRect(canvas, cx - 5.6f * s, bodyY - 2.6f * s, cx + 5.6f * s, bodyY + 4.8f * s, 1.5f * s, A(248), 162, 54, 48);
+        FillRoundRect(canvas, cx - 4.4f * s, bodyY - 1.8f * s, cx + 4.4f * s, bodyY + 3.8f * s, 1.0f * s, A(140), 106, 26, 26);
+        DrawHands(canvas, type, cx, bodyY, s, alpha, beat, walkPhase);
+        // Butcher head + stitches + spiky dark hair tufts
+        FillShadedSphere(canvas, cx, hy + 0.2f * s, 9.2f * s, alpha, 168, 182, 138, 112, 126, 92);
+        FillTri(canvas, cx - 4.5f * s, hy - 8.4f * s, cx - 1.0f * s, hy - 11.4f * s, cx + 0.4f * s, hy - 8.2f * s, alpha, 48, 42, 38);
+        FillTri(canvas, cx + 0.2f * s, hy - 8.4f * s, cx + 3.6f * s, hy - 11.2f * s, cx + 4.8f * s, hy - 8.0f * s, alpha, 48, 42, 38);
+        // Stitched grin line
+        DrawCapsule(canvas, cx - 4.0f * s, hy + 3.6f * s, cx + 4.0f * s, hy + 3.4f * s, 0.5f * s, alpha, 64, 34, 32);
+        DrawCapsule(canvas, cx - 2.0f * s, hy + 2.4f * s, cx - 2.0f * s, hy + 4.6f * s, 0.35f * s, alpha, 48, 28, 28);
+        DrawCapsule(canvas, cx + 2.0f * s, hy + 2.4f * s, cx + 2.0f * s, hy + 4.6f * s, 0.35f * s, alpha, 48, 28, 28);
+        DrawEyeOverlays(canvas, cx - 3.2f * s, cx + 3.2f * s, hy - 0.5f * s, s * 0.9f, alpha, false, 232, 248, 120, blinkAmt, lookX, lookY);
+        break;
+    }
+
+    case ChibiType::Invoker: {
+        // Инвокер (Dota 2): royal cape, gold collar, swept blonde hair & orbiting Quas/Wex/Exort orbs!
+        FillShadedEllipse(canvas, cx, bodyY + 0.4f * s, 7.6f * s, 5.2f * s, alpha, 142, 48, 66, 72, 22, 38);
+        FillRoundRect(canvas, cx - 5.4f * s, bodyY - 4.2f * s, cx + 5.4f * s, bodyY - 1.2f * s, 1.4f * s, alpha, 244, 236, 214);
+        FillRoundRect(canvas, cx - 4.8f * s, bodyY - 3.8f * s, cx + 4.8f * s, bodyY - 2.6f * s, 0.6f * s, alpha, 238, 194, 72);
+        DrawHands(canvas, type, cx, bodyY, s, alpha, beat, walkPhase);
+        FillShadedSphere(canvas, cx, hy + 0.2f * s, 8.8f * s, alpha, 248, 224, 198, 218, 184, 152);
+        // Swept golden-blonde elven hair
+        FillShadedEllipse(canvas, cx, hy - 5.2f * s, 9.6f * s, 4.6f * s, alpha, 255, 228, 118, 218, 168, 52);
+        FillTri(canvas, cx - 8.2f * s, hy - 4.2f * s, cx - 10.6f * s, hy - 1.0f * s, cx - 6.8f * s, hy - 1.5f * s, alpha, 238, 196, 78);
+        FillTri(canvas, cx + 8.2f * s, hy - 4.2f * s, cx + 10.6f * s, hy - 1.0f * s, cx + 6.8f * s, hy - 1.5f * s, alpha, 238, 196, 78);
+        // Orbiting Quas (blue), Wex (magenta), Exort (orange-gold) orbs!
+        static const uint8_t kOrbC[3][3] = { { 78, 206, 255 }, { 226, 98, 255 }, { 255, 164, 48 } };
+        for (int oi = 0; oi < 3; ++oi) {
+            float ang = m_animTime * 2.5f + oi * 2.094f;
+            float ox = cx + cosf(ang) * 11.4f * s;
+            float oy = hy - 3.0f * s + sinf(ang) * 4.4f * s;
+            FillCircle(canvas, ox, oy, 3.0f * s, A(95), kOrbC[oi][0], kOrbC[oi][1], kOrbC[oi][2]);
+            FillCircle(canvas, ox, oy, 1.9f * s, alpha, kOrbC[oi][0], kOrbC[oi][1], kOrbC[oi][2]);
+            FillCircle(canvas, ox - 0.5f * s, oy - 0.5f * s, 0.7f * s, alpha, 255, 255, 255);
+        }
+        DrawEyeOverlays(canvas, cx - 3.0f * s, cx + 3.0f * s, hy + 0.3f * s, s * 0.9f, alpha, true, 245, 248, 255, blinkAmt, lookX, lookY);
+        DrawCuteMouth(canvas, cx, hy + 3.6f * s, s, alpha);
+        break;
+    }
+
+    case ChibiType::AntiMage: {
+        // Анти-Маг (Dota 2): sleek purple/violet attire, mohawk, glowing mana eyes & twin curved glaives!
+        DrawRingArc(canvas, cx - 9.0f * s, bodyY - 2.0f * s, 4.0f * s, 1.0f * s, alpha, 178, 118, 255);
+        DrawRingArc(canvas, cx + 9.0f * s, bodyY - 2.0f * s, 4.0f * s, 1.0f * s, alpha, 178, 118, 255);
+        FillShadedEllipse(canvas, cx, bodyY + 0.4f * s, 7.2f * s, 4.9f * s, alpha, 98, 62, 138, 42, 24, 68);
+        FillRoundRect(canvas, cx - 5.2f * s, bodyY - 2.0f * s, cx + 5.2f * s, bodyY + 0.4f * s, 0.8f * s, alpha, 218, 186, 116);
+        DrawHands(canvas, type, cx, bodyY, s, alpha, beat, walkPhase);
+        FillShadedSphere(canvas, cx, hy + 0.1f * s, 8.9f * s, alpha, 224, 198, 232, 178, 146, 196);
+        // Dark violet mohawk stripe
+        FillTri(canvas, cx - 2.4f * s, hy - 8.2f * s, cx, hy - 12.2f * s, cx + 2.4f * s, hy - 8.2f * s, alpha, 68, 36, 98);
+        // Fierce purple brow mask
+        FillRoundRect(canvas, cx - 6.8f * s, hy - 2.4f * s, cx + 6.8f * s, hy + 2.2f * s, 1.6f * s, A(240), 74, 34, 108);
+        DrawEyeOverlays(canvas, cx - 3.0f * s, cx + 3.0f * s, hy + 0.0f * s, s * 0.9f, alpha, true, 212, 152, 255, blinkAmt, lookX, lookY);
+        break;
+    }
+
+    case ChibiType::Juggernaut: {
+        // Джаггернаут (Dota 2): iconic carved ivory-crimson mask, katana & flowing red scarf!
+        DrawCapsule(canvas, cx + 6.0f * s, bodyY - 1.0f * s, cx + 11.8f * s, bodyY - 8.5f * s, 0.9f * s, alpha, 242, 218, 142);
+        FillShadedEllipse(canvas, cx, bodyY + 0.5f * s, 7.6f * s, 5.0f * s, alpha, 176, 86, 48, 106, 42, 24);
+        FillRoundRect(canvas, cx - 5.6f * s, bodyY - 4.0f * s, cx + 5.6f * s, bodyY - 1.8f * s, 1.0f * s, alpha, 214, 52, 48);
+        DrawHands(canvas, type, cx, bodyY, s, alpha, beat, walkPhase);
+        FillShadedSphere(canvas, cx, hy + 0.1f * s, 9.0f * s, alpha, 246, 238, 222, 214, 198, 174);
+        // Crimson samurai mask markings
+        FillRoundRect(canvas, cx - 6.6f * s, hy - 6.2f * s, cx + 6.6f * s, hy - 3.2f * s, 1.2f * s, alpha, 214, 54, 48);
+        FillTri(canvas, cx - 4.0f * s, hy + 3.0f * s, cx, hy + 7.2f * s, cx + 4.0f * s, hy + 3.0f * s, alpha, 198, 52, 46);
+        // Slit glowing mask eyes
+        FillRoundRect(canvas, cx - 4.8f * s, hy - 0.8f * s, cx - 1.2f * s, hy + 1.0f * s, 0.5f * s, alpha, 255, 196, 82);
+        FillRoundRect(canvas, cx + 1.2f * s, hy - 0.8f * s, cx + 4.8f * s, hy + 1.0f * s, 0.5f * s, alpha, 255, 196, 82);
+        break;
+    }
+
+    case ChibiType::ShadowFiend: {
+        // Шэдоу Финд / СФ (Dota 2): obsidian-crimson shadow demon with blazing soul flames & curved horns!
+        float fP = 0.5f + 0.5f * sinf(m_animTime * 4.8f);
+        FillCircle(canvas, cx, bodyY - 2.0f * s, (8.5f + fP * 1.6f) * s, A(62), 255, 68, 36);
+        FillShadedEllipse(canvas, cx, bodyY + 0.5f * s, 7.6f * s, 5.2f * s, alpha, 44, 20, 26, 16, 8, 12);
+        FillEllipse(canvas, cx, bodyY - 0.4f * s, 4.2f * s, 2.8f * s, A(210), 255, 92, 34);
+        DrawHands(canvas, type, cx, bodyY, s, alpha, beat, walkPhase);
+        // Curved demonic horns
+        FillTri(canvas, cx - 6.6f * s, hy - 4.8f * s, cx - 11.4f * s, hy - 11.2f * s, cx - 3.6f * s, hy - 7.8f * s, alpha, 42, 18, 22);
+        FillTri(canvas, cx + 6.6f * s, hy - 4.8f * s, cx + 11.4f * s, hy - 11.2f * s, cx + 3.6f * s, hy - 7.8f * s, alpha, 42, 18, 22);
+        FillShadedSphere(canvas, cx, hy + 0.1f * s, 9.0f * s, alpha, 46, 22, 28, 18, 8, 12, 255, 84, 38);
+        // Blazing crimson-amber eyes
+        FillEllipse(canvas, cx - 3.2f * s + lookX * 0.4f, hy - 0.2f * s + lookY * 0.35f, 2.0f * s, 1.3f * s, alpha, 255, 112, 42);
+        FillEllipse(canvas, cx + 3.2f * s + lookX * 0.4f, hy - 0.2f * s + lookY * 0.35f, 2.0f * s, 1.3f * s, alpha, 255, 112, 42);
+        FillCircle(canvas, cx - 3.2f * s + lookX * 0.4f, hy - 0.2f * s, 0.8f * s, alpha, 255, 240, 140);
+        FillCircle(canvas, cx + 3.2f * s + lookX * 0.4f, hy - 0.2f * s, 0.8f * s, alpha, 255, 240, 140);
+        break;
+    }
+
+    case ChibiType::CrystalMaiden: {
+        // Кристал Мейден / ЦМ (Dota 2): frosty blue hooded cape, golden blonde hair & glowing ice crystal staff!
+        DrawCapsule(canvas, cx + 7.4f * s, bodyY + 3.5f * s, cx + 9.2f * s, hy - 5.5f * s, 0.8f * s, alpha, 142, 196, 232);
+        FillCircle(canvas, cx + 9.3f * s, hy - 6.6f * s, 2.6f * s, A(95), 112, 232, 255);
+        FillTri(canvas, cx + 9.3f * s, hy - 9.4f * s, cx + 7.4f * s, hy - 6.4f * s, cx + 11.2f * s, hy - 6.4f * s, alpha, 206, 248, 255);
+        FillShadedEllipse(canvas, cx, bodyY + 0.5f * s, 7.6f * s, 5.2f * s, alpha, 108, 196, 248, 46, 112, 192);
+        FillRoundRect(canvas, cx - 5.4f * s, bodyY - 3.6f * s, cx + 5.4f * s, bodyY - 1.4f * s, 1.2f * s, alpha, 242, 248, 255);
+        DrawHands(canvas, type, cx, bodyY, s, alpha, beat, walkPhase);
+        FillShadedSphere(canvas, cx, hy + 0.2f * s, 8.9f * s, alpha, 252, 232, 214, 224, 192, 168);
+        // Blonde bangs + icy blue hood
+        FillShadedEllipse(canvas, cx, hy - 5.2f * s, 9.5f * s, 4.4f * s, alpha, 118, 206, 252, 62, 136, 214);
+        FillEllipse(canvas, cx, hy - 3.4f * s, 7.8f * s, 2.4f * s, alpha, 255, 232, 132);
+        DrawEyeOverlays(canvas, cx - 3.0f * s, cx + 3.0f * s, hy + 0.4f * s, s * 0.92f, alpha, false, 88, 204, 255, blinkAmt, lookX, lookY);
+        DrawCuteMouth(canvas, cx, hy + 3.6f * s, s, alpha);
         break;
     }
     }

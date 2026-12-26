@@ -13,8 +13,10 @@ struct IAudioSessionManager2;
 namespace ds {
 
 struct AudioTelemetry {
-    float bands[8] = {};   // 8 smoothed spectrum bands [0..1]
-    float bass = 0.0f;     // Low frequency beat [0..1]
+    float bands[8] = {};    // 8 smoothed spectrum bands [0..1]
+    float bands16[16] = {}; // 16 log-spaced bands for Extended Equalizer [0..1]
+    float peaks16[16] = {}; // Peak-hold caps for Extended Equalizer [0..1]
+    float bass = 0.0f;      // Low frequency beat [0..1]
     float mid = 0.0f;      // Mid vocal energy [0..1]
     float high = 0.0f;     // High sparkle [0..1]
     float level = 0.0f;    // Overall RMS [0..1]

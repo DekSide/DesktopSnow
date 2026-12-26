@@ -489,20 +489,28 @@ void AudioMonitor::Update(float dt) {
     smooth(m_telemetry.high, m_envHigh);
 
     if (m_telemetry.active) {
-        // Precomputed 2*cos(2*pi*k/128) for 8 log-spaced Goertzel bins (zero trig calls per frame)
-        static const float kGoertzelCoeff[8] = {
+        // Precomputed 2*cos(2*pi*k/128) for 16 log-spaced Goertzel bins (zero trig calls per frame)
+        static const float kGoertzel16[16] = {
+            1.9975924f, // 1.0
             1.9945808f, // 1.5
+            1.9881762f, // 2.2
             1.9783496f, // 3.0
+            1.9615706f, // 4.0
             1.9277564f, // 5.5
+            1.8749862f, // 7.2
             1.8077879f, // 9.0
+            1.6939543f, // 11.5
             1.5450850f, // 14.0
+            1.3097214f, // 17.5
             0.9415441f, // 22.0
+            0.4090328f, // 28.0
            -0.1950903f, // 34.0
+           -0.9415441f, // 42.0
            -1.5450850f  // 50.0
         };
         float gain = 1.0f / (m_peakAutoGain * 36.0f);
-        for (int b = 0; b < 8; ++b) {
-            float coeff = kGoertzelCoeff[b];
+        for (int b = 0; b < 16; ++b) {
+            float coeff = kGoertzel16[b];
             float q1 = 0.0f, q2 = 0.0f;
             for (int n = 0; n < kWindowSize; ++n) {
                 float s = m_ring[(m_ringPos + n) & (kWindowSize - 1)];
@@ -511,13 +519,28 @@ void AudioMonitor::Update(float dt) {
                 q1 = q0;
             }
             float mag = sqrtf(fabsf(q1 * q1 + q2 * q2 - q1 * q2 * coeff));
-            float val = ClampFloat(mag * gain * (1.0f + b * 0.14f), 0.04f, 1.0f);
-            smooth(m_telemetry.bands[b], val);
+            float val = ClampFloat(mag * gain * (1.0f + b * 0.085f), 0.04f, 1.0f);
+            smooth(m_telemetry.bands16[b], val);
+            if (val > m_telemetry.peaks16[b]) {
+                m_telemetry.peaks16[b] = val;
+            } else {
+                m_telemetry.peaks16[b] -= dt * 0.36f;
+                if (m_telemetry.peaks16[b] < m_telemetry.bands16[b]) m_telemetry.peaks16[b] = m_telemetry.bands16[b];
+            }
+        }
+        for (int b = 0; b < 8; ++b) {
+            m_telemetry.bands[b] = (m_telemetry.bands16[b * 2] + m_telemetry.bands16[b * 2 + 1]) * 0.5f;
         }
     } else {
+        float decay = expf(-dt * 7.0f);
+        for (int b = 0; b < 16; ++b) {
+            m_telemetry.bands16[b] *= decay;
+            if (m_telemetry.bands16[b] < 0.01f) m_telemetry.bands16[b] = 0.0f;
+            m_telemetry.peaks16[b] -= dt * 0.45f;
+            if (m_telemetry.peaks16[b] < 0.0f) m_telemetry.peaks16[b] = 0.0f;
+        }
         for (int b = 0; b < 8; ++b) {
-            m_telemetry.bands[b] *= expf(-dt * 7.0f);
-            if (m_telemetry.bands[b] < 0.01f) m_telemetry.bands[b] = 0.0f;
+            m_telemetry.bands[b] = (m_telemetry.bands16[b * 2] + m_telemetry.bands16[b * 2 + 1]) * 0.5f;
         }
     }
 }

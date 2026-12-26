@@ -732,6 +732,13 @@ void DynamicIsland::SetExtraOptions(bool layoutCapsInd, bool lowBatAlert, bool b
     m_forceRedraw = true;
 }
 
+void DynamicIsland::SetAudioVisualOptions(bool visualizerOn, bool extEqOn, bool nightTintOn) {
+    m_musicVisualizerEnabled = visualizerOn;
+    m_extendedEqEnabled = extEqOn;
+    m_nightTintEnabled = nightTintOn;
+    m_forceRedraw = true;
+}
+
 void DynamicIsland::ShowSpeechBubble(const wchar_t* text, float durationSec) {
     if (!m_chibiSpeechBubbles || !text || !text[0]) return;
     lstrcpynW(m_speechText, text, 64);
@@ -757,15 +764,19 @@ void DynamicIsland::AddFriendshipXp(int delta) {
 
 const wchar_t* DynamicIsland::GetThemeDisplayName(IslandTheme theme) {
     switch (theme) {
-    case IslandTheme::AutoSeason:  return L"\u0410\u0432\u0442\u043e (\u0441\u0435\u0437\u043e\u043d)";
-    case IslandTheme::LiquidGlass: return L"\u041a\u0430\u043f\u043b\u044f / \u0421\u0442\u0435\u043a\u043b\u043e";
-    case IslandTheme::FrostBreeze: return L"\u041a\u0440\u0438\u0441\u0442\u0430\u043b\u043b";
-    case IslandTheme::SakuraGlow:  return L"\u041e\u0431\u043b\u0430\u043a\u043e";
-    case IslandTheme::EmeraldSun:  return L"\u0411\u043e\u0442\u0430\u043d\u0438\u043a\u0430";
-    case IslandTheme::AutumnAmber: return L"\u0420\u0435\u0442\u0440\u043e / \u0412\u0438\u043d\u0438\u043b";
-    case IslandTheme::CyberNeon:   return L"\u041a\u0438\u0431\u0435\u0440-HUD";
-    case IslandTheme::Obsidian:    return L"\u041c\u0438\u043d\u0438\u043c\u0430\u043b";
-    default:                       return L"\u041a\u0430\u043f\u043b\u044f / \u0421\u0442\u0435\u043a\u043b\u043e";
+    case IslandTheme::AutoSeason:      return L"\u0410\u0432\u0442\u043e (\u0441\u0435\u0437\u043e\u043d)";
+    case IslandTheme::LiquidGlass:     return L"\u041a\u0430\u043f\u043b\u044f / \u0421\u0442\u0435\u043a\u043b\u043e";
+    case IslandTheme::FrostBreeze:     return L"\u041a\u0440\u0438\u0441\u0442\u0430\u043b\u043b";
+    case IslandTheme::SakuraGlow:      return L"\u041e\u0431\u043b\u0430\u043a\u043e";
+    case IslandTheme::EmeraldSun:      return L"\u0411\u043e\u0442\u0430\u043d\u0438\u043a\u0430";
+    case IslandTheme::AutumnAmber:     return L"\u0420\u0435\u0442\u0440\u043e / \u0412\u0438\u043d\u0438\u043b";
+    case IslandTheme::CyberNeon:       return L"\u041a\u0438\u0431\u0435\u0440-HUD";
+    case IslandTheme::Obsidian:        return L"\u041c\u0438\u043d\u0438\u043c\u0430\u043b";
+    case IslandTheme::WinterSnowFrame: return L"\u0417\u0438\u043c\u043d\u044f\u044f \u0441\u043a\u0430\u0437\u043a\u0430";
+    case IslandTheme::SpringBonsai:    return L"\u0421\u0430\u0434 \u0431\u043e\u043d\u0441\u0430\u0439";
+    case IslandTheme::SummerSunflower: return L"\u041f\u043e\u0434\u0441\u043e\u043b\u043d\u0443\u0445\u0438";
+    case IslandTheme::AutumnPumpkin:   return L"\u0422\u044b\u043a\u0432\u044b / \u041e\u0441\u0435\u043d\u044c";
+    default:                           return L"\u041a\u0430\u043f\u043b\u044f / \u0421\u0442\u0435\u043a\u043b\u043e";
     }
 }
 
@@ -799,9 +810,32 @@ void DynamicIsland::GetEffectiveThemeColors(uint8_t& baseR, uint8_t& baseG, uint
     case IslandTheme::Obsidian:
         baseR = 16; baseG = 18; baseB = 22; accR = 188; accG = 200; accB = 218;
         altR = 120; altG = 134; altB = 158; rimR = 216; rimG = 222; rimB = 232; break;
+    case IslandTheme::WinterSnowFrame:
+        baseR = 18; baseG = 34; baseB = 62; accR = 156; accG = 236; accB = 255;
+        altR = 230; altG = 248; altB = 255; rimR = 238; rimG = 248; rimB = 255; break;
+    case IslandTheme::SpringBonsai:
+        baseR = 46; baseG = 26; baseB = 42; accR = 255; accG = 168; accB = 204;
+        altR = 156; altG = 224; altB = 158; rimR = 255; rimG = 218; rimB = 232; break;
+    case IslandTheme::SummerSunflower:
+        baseR = 26; baseG = 46; baseB = 28; accR = 255; accG = 212; accB = 56;
+        altR = 104; altG = 218; altB = 112; rimR = 255; rimG = 226; rimB = 112; break;
+    case IslandTheme::AutumnPumpkin:
+        baseR = 42; baseG = 22; baseB = 14; accR = 255; accG = 142; accB = 38;
+        altR = 224; altG = 86; altB = 42; rimR = 255; rimG = 192; rimB = 96; break;
     default: // LiquidGlass
         baseR = 18; baseG = 24; baseB = 38; accR = 85; accG = 224; accB = 255;
         altR = 165; altG = 120; altB = 255; rimR = 225; rimG = 242; rimB = 255; break;
+    }
+    if (m_nightTintEnabled) {
+        SYSTEMTIME stN = {};
+        GetLocalTime(&stN);
+        if (stN.wHour >= 22 || stN.wHour < 7) {
+            baseR = static_cast<uint8_t>(ClampInt(baseR + 10, 0, 255));
+            baseB = static_cast<uint8_t>(ClampInt(baseB - 12, 0, 255));
+            rimR  = static_cast<uint8_t>(ClampInt((rimR * 9 + 255) / 10, 0, 255));
+            rimG  = static_cast<uint8_t>(ClampInt((rimG * 85) / 100, 0, 255));
+            rimB  = static_cast<uint8_t>(ClampInt((rimB * 65) / 100, 0, 255));
+        }
     }
 }
 
@@ -1955,6 +1989,18 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             m_lyricOffsetMs = ClampInt(m_lyricOffsetMs + 200, -3000, 3000);
             m_pendingCmd.saveLyricOffset = true;
             m_pendingCmd.lyricOffsetMs = m_lyricOffsetMs;
+            break;
+        case HIT_MEDIA_VIZ_TOGGLE:
+            m_musicVisualizerEnabled = !m_musicVisualizerEnabled;
+            m_pendingCmd.saveAudioFx = true;
+            m_pendingCmd.musicVisualizerEnabled = m_musicVisualizerEnabled;
+            m_pendingCmd.extendedEqEnabled = m_extendedEqEnabled;
+            break;
+        case HIT_MEDIA_EQ_TOGGLE:
+            m_extendedEqEnabled = !m_extendedEqEnabled;
+            m_pendingCmd.saveAudioFx = true;
+            m_pendingCmd.musicVisualizerEnabled = m_musicVisualizerEnabled;
+            m_pendingCmd.extendedEqEnabled = m_extendedEqEnabled;
             break;
         case HIT_MEDIA_SEEK:
             if (m_mediaPtr && m_durMs > 0 && m_seekHitRect.right > m_seekHitRect.left) {
@@ -3792,6 +3838,79 @@ void DynamicIsland::FillRoundedGlass(float cx, float cy, float hw, float hh, flo
         drawRect(lx0, ly1 - bThk, lx0 + bLen, ly1, cMag);
         drawRect(lx0, ly1 - bLen, lx0 + bThk, ly1, cMag);
     }
+
+    // Rich seasonal-framed opaque/semi-solid decorations (Snow / Bonsai / Sunflowers / Pumpkins!)
+    if (effTex == IslandTheme::WinterSnowFrame || effTex == IslandTheme::SpringBonsai ||
+        effTex == IslandTheme::SummerSunflower || effTex == IslandTheme::AutumnPumpkin) {
+        auto paintDisc = [&](float dcx, float dcy, float rr, uint8_t da, uint8_t dr, uint8_t dg, uint8_t db) {
+            int dx0 = ClampInt(static_cast<int>(floorf(dcx - rr - 1)), 0, m_canvasW);
+            int dy0 = ClampInt(static_cast<int>(floorf(dcy - rr - 1)), 0, m_canvasH);
+            int dx1 = ClampInt(static_cast<int>(ceilf(dcx + rr + 1)), 0, m_canvasW);
+            int dy1 = ClampInt(static_cast<int>(ceilf(dcy + rr + 1)), 0, m_canvasH);
+            for (int ry = dy0; ry < dy1; ++ry) {
+                uint32_t* rrP = m_pixels + static_cast<size_t>(ry) * m_canvasW;
+                for (int rx = dx0; rx < dx1; ++rx) {
+                    float dd = sqrtf((rx + 0.5f - dcx) * (rx + 0.5f - dcx) + (ry + 0.5f - dcy) * (ry + 0.5f - dcy)) - rr;
+                    if (dd > 0.7f) continue;
+                    float cov = ClampFloat(0.7f - dd, 0.0f, 1.0f);
+                    rrP[rx] = BlendSrcOver(rrP[rx], PackPremulARGB(static_cast<uint8_t>(da * cov), dr, dg, db));
+                }
+            }
+        };
+        float lx = cx - hw, rx = cx + hw, ty = cy - hh, by = cy + hh;
+        if (effTex == IslandTheme::WinterSnowFrame) {
+            int bumps = m_expanded ? 14 : 7;
+            for (int i = 0; i < bumps; ++i) {
+                float t = (i + 0.5f) / bumps;
+                float bx = lx + 12.0f * s + t * (hw * 2.0f - 24.0f * s);
+                float br = (4.5f + 2.5f * fabsf(FastSin(i * 2.3f))) * s;
+                paintDisc(bx, ty + 1.5f * s, br, 240, 236, 246, 255);
+            }
+            for (int side = 0; side < 2; ++side) {
+                float ix = side == 0 ? (lx + 18.0f * s) : (rx - 18.0f * s);
+                for (int k = 0; k < 5; ++k) {
+                    paintDisc(ix, ty + (6.0f + k * 2.6f) * s, (2.2f - k * 0.36f) * s, 215, 178, 236, 255);
+                }
+            }
+        } else if (effTex == IslandTheme::SpringBonsai) {
+            for (int k = 0; k < 8; ++k) {
+                float t = k / 7.0f;
+                paintDisc(lx + (6.0f + t * 28.0f) * s, ty + (8.0f - t * 4.0f) * s, 2.0f * s, 235, 86, 52, 58);
+                paintDisc(rx - (6.0f + t * 28.0f) * s, by - (8.0f - t * 4.0f) * s, 2.0f * s, 235, 86, 52, 58);
+            }
+            float bPts[6][2] = {
+                {lx + 14*s, ty + 5*s}, {lx + 24*s, ty + 9*s}, {lx + 34*s, ty + 4*s},
+                {rx - 14*s, by - 5*s}, {rx - 24*s, by - 9*s}, {rx - 34*s, by - 4*s}
+            };
+            for (int i = 0; i < 6; ++i) {
+                paintDisc(bPts[i][0], bPts[i][1], 4.2f * s, 235, 255, 168, 206);
+                paintDisc(bPts[i][0], bPts[i][1], 1.5f * s, 245, 255, 236, 164);
+            }
+        } else if (effTex == IslandTheme::SummerSunflower) {
+            for (int side = 0; side < 2; ++side) {
+                float fx = side == 0 ? (lx + 16.0f * s) : (rx - 16.0f * s);
+                float fy = by - 5.0f * s;
+                paintDisc(fx + (side == 0 ? 10.0f : -10.0f) * s, fy + 2.0f * s, 5.2f * s, 230, 62, 168, 76);
+                for (int p = 0; p < 8; ++p) {
+                    float a = p * 0.7854f;
+                    paintDisc(fx + cosf(a) * 5.2f * s, fy + sinf(a) * 5.2f * s, 2.6f * s, 245, 255, 212, 42);
+                }
+                paintDisc(fx, fy, 3.3f * s, 255, 108, 62, 26);
+            }
+        } else if (effTex == IslandTheme::AutumnPumpkin) {
+            for (int side = 0; side < 2; ++side) {
+                float pxC = side == 0 ? (lx + 17.0f * s) : (rx - 17.0f * s);
+                float pyC = by - 5.5f * s;
+                paintDisc(pxC - 2.8f * s, pyC, 4.6f * s, 245, 238, 118, 28);
+                paintDisc(pxC + 2.8f * s, pyC, 4.6f * s, 245, 238, 118, 28);
+                paintDisc(pxC, pyC, 4.8f * s, 250, 255, 146, 38);
+                paintDisc(pxC, pyC - 5.2f * s, 1.5f * s, 245, 86, 128, 48);
+                paintDisc(pxC - 2.0f * s, pyC - 0.8f * s, 1.1f * s, 255, 255, 238, 112);
+                paintDisc(pxC + 2.0f * s, pyC - 0.8f * s, 1.1f * s, 255, 255, 238, 112);
+                paintDisc(pxC + (side == 0 ? 11.0f : -11.0f) * s, pyC + 1.5f * s, 3.2f * s, 225, 214, 72, 34);
+            }
+        }
+    }
 }
 
 void DynamicIsland::FillInnerTile(float x0, float y0, float x1, float y1, float rad, uint8_t bgAlpha, bool highlight) {
@@ -4305,8 +4424,10 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                 uint64_t upMin = GetTickCount64() / 60000ULL;
                 wchar_t upBuf[64] = {};
                 if (m_usdRubRate > 1.0f) {
-                    swprintf_s(upBuf, L"\u0410\u043f\u0442\u0430\u0439\u043c %llu\u0447 %02llu\u043c \u00B7 $ %.1f\u20bd",
-                               upMin / 60ULL, upMin % 60ULL, m_usdRubRate);
+                    const wchar_t* arrow = (m_usdRubPrevRate > 1.0f && m_usdRubRate > m_usdRubPrevRate + 0.01f) ? L"\u2191"
+                                         : ((m_usdRubPrevRate > 1.0f && m_usdRubRate < m_usdRubPrevRate - 0.01f) ? L"\u2193" : L"");
+                    swprintf_s(upBuf, L"\u0410\u043f\u0442\u0430\u0439\u043c %llu\u0447 %02llu\u043c \u00B7 $ %.2f\u20bd%s",
+                               upMin / 60ULL, upMin % 60ULL, m_usdRubRate, arrow);
                 } else {
                     swprintf_s(upBuf, L"\u0410\u043f\u0442\u0430\u0439\u043c: %llu\u0447 %02llu\u043c", upMin / 60ULL, upMin % 60ULL);
                 }
@@ -4536,12 +4657,72 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                               static_cast<LONG>(barX1), static_cast<LONG>(barY0 + 12.0f * s) };
             AddHit(barX0, barY0 - 5.0f * s, barX1, barY0 + 12.0f * s, HIT_MEDIA_SEEK);
 
-            // Live Scrolling Karaoke Lyrics Glass Box!
+            // Live Scrolling Karaoke Lyrics + Optional Music Visualizer + 16-Band Extended Equalizer!
             float lyrTop = barY0 + 14.0f * s;
             float lyrBot = topY + m_curH - pad;
             if (lyrBot > lyrTop + 28.0f * s) {
                 FillInnerTile(leftX + pad, lyrTop, rightX - pad, lyrBot, 11.0f * s,
                               static_cast<uint8_t>(22.0f * (uiAlpha / 255.0f)));
+
+                float fxBtnY = lyrTop + 4.0f * s, fxBtnH = 17.0f * s;
+                float eqBtnX = rightX - pad - 44.0f * s;
+                float vzBtnX = eqBtnX - 38.0f * s;
+                FillInnerTile(vzBtnX, fxBtnY, vzBtnX + 35.0f * s, fxBtnY + fxBtnH, 5.0f * s,
+                              static_cast<uint8_t>((m_musicVisualizerEnabled ? 60.0f : 18.0f) * (uiAlpha / 255.0f)), m_musicVisualizerEnabled);
+                DrawTextStr(2, vzBtnX + 8.0f * s, fxBtnY + 1.5f * s, L"Viz", m_musicVisualizerEnabled ? 140 : 170, 232, 255, uiAlpha);
+                AddHit(vzBtnX, fxBtnY, vzBtnX + 35.0f * s, fxBtnY + fxBtnH, HIT_MEDIA_VIZ_TOGGLE);
+
+                FillInnerTile(eqBtnX, fxBtnY, rightX - pad - 4.0f * s, fxBtnY + fxBtnH, 5.0f * s,
+                              static_cast<uint8_t>((m_extendedEqEnabled ? 60.0f : 18.0f) * (uiAlpha / 255.0f)), m_extendedEqEnabled);
+                DrawTextStr(2, eqBtnX + 4.0f * s, fxBtnY + 1.5f * s, L"16EQ", m_extendedEqEnabled ? 255 : 170, m_extendedEqEnabled ? 222 : 196, 128, uiAlpha);
+                AddHit(eqBtnX, fxBtnY, rightX - pad - 4.0f * s, fxBtnY + fxBtnH, HIT_MEDIA_EQ_TOGGLE);
+
+                if (m_musicVisualizerEnabled && audio.active) {
+                    float vw = contentW - 20.0f * s;
+                    float vh = (lyrBot - lyrTop) - 18.0f * s;
+                    float vMidY = (lyrTop + lyrBot) * 0.5f + 4.0f * s;
+                    int segs = 28;
+                    for (int si = 0; si < segs; ++si) {
+                        float u = static_cast<float>(si) / (segs - 1);
+                        int bIdx = ClampInt(static_cast<int>(u * 15.0f), 0, 15);
+                        float amp = ClampFloat(m_eq16Smooth[bIdx], 0.05f, 1.0f) * vh * 0.36f;
+                        float sx = leftX + pad + 10.0f * s + u * vw;
+                        DrawAACapsule(sx, vMidY - amp, sx, vMidY + amp, 1.6f * s,
+                                      static_cast<uint8_t>(uiAlpha * 0.24f),
+                                      static_cast<uint8_t>(85 + 155 * u),
+                                      static_cast<uint8_t>(224 - 65 * u), 255);
+                    }
+                }
+
+                if (m_extendedEqEnabled) {
+                    float eqPadX = leftX + pad + 16.0f * s;
+                    float eqTotalW = contentW - 32.0f * s;
+                    float eqStep = eqTotalW / 16.0f;
+                    float eqBaseY = lyrBot - 22.0f * s;
+                    float eqMaxH = (lyrBot - lyrTop) - 48.0f * s;
+                    if (eqMaxH < 24.0f * s) eqMaxH = 24.0f * s;
+                    for (int b = 0; b < 16; ++b) {
+                        float lvl = ClampFloat(m_eq16Smooth[b], 0.05f, 1.0f);
+                        float pk = ClampFloat(m_eq16Peak[b], lvl, 1.0f);
+                        float bx = eqPadX + b * eqStep + eqStep * 0.5f;
+                        float t = b / 15.0f;
+                        uint8_t br = static_cast<uint8_t>(88 + 162 * t);
+                        uint8_t bg = static_cast<uint8_t>(232 - 86 * t);
+                        uint8_t bb = static_cast<uint8_t>(255 - 40 * t);
+                        DrawAACapsule(bx, eqBaseY - eqMaxH * lvl, bx, eqBaseY, eqStep * 0.26f,
+                                      static_cast<uint8_t>(uiAlpha * (audio.active ? 0.92f : 0.35f)), br, bg, bb);
+                        float pyCap = eqBaseY - eqMaxH * pk - 2.5f * s;
+                        DrawAACapsule(bx - eqStep * 0.24f, pyCap, bx + eqStep * 0.24f, pyCap, 1.1f * s,
+                                      static_cast<uint8_t>(uiAlpha * 0.95f), 255, 255, 255);
+                    }
+                    wchar_t eqInfo[80] = {};
+                    swprintf_s(eqInfo, L"\u0411\u0430\u0441 %d%%  \u00B7  \u0421\u0440\u0435\u0434 %d%%  \u00B7  \u0412\u0435\u0440\u0445 %d%%",
+                               static_cast<int>(audio.bass * 100.0f),
+                               static_cast<int>(audio.mid * 100.0f),
+                               static_cast<int>(audio.high * 100.0f));
+                    int ew = MeasureTextWidth(2, eqInfo);
+                    DrawTextStr(2, cx - ew * 0.5f, lyrBot - 18.0f * s, eqInfo, 178, 214, 246, uiAlpha);
+                } else {
                 int lyrMaxW = static_cast<int>(contentW - 22.0f * s);
                 if (m_lyricCount > 0) {
                     int centerIdx = activeLyricIdx >= 0 ? activeLyricIdx : 0;
@@ -4600,6 +4781,7 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                         ? L"\u0421\u0438\u043d\u0445\u0440\u043e\u043d\u043d\u044b\u0439 \u0442\u0435\u043a\u0441\u0442 (\u043a\u0430\u0440\u0430\u043e\u043a\u0435) \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d"
                         : L"\u0417\u0434\u0435\u0441\u044c \u043f\u043e\u044f\u0432\u0438\u0442\u0441\u044f \u0442\u0435\u043a\u0441\u0442 \u043f\u0435\u0441\u043d\u0438 (\u043a\u0430\u0440\u0430\u043e\u043a\u0435)";
                     DrawTextStr(2, leftX + pad + 14.0f * s, lyrTop + (lyrBot - lyrTop) * 0.38f, msg, 165, 190, 220, uiAlpha, lyrMaxW);
+                }
                 }
             }
         } else if (m_activeTab == IslandTab::Weather && contentW > 60.0f && contentH > 40.0f) {
@@ -4759,6 +4941,12 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
             int swLbl = MeasureTextWidth(2, stLbl);
             DrawTextStr(2, cx - swLbl * 0.5f, contentTop + 42.0f * s, stLbl,
                         m_timerFinishTimer > 0.0f ? 140 : 185, 228, 255, uiAlpha);
+            if (m_focusTodayCycles > 0 || m_focusTodayMinutes > 0) {
+                wchar_t fsBuf[64] = {};
+                swprintf_s(fsBuf, L"\u0421\u0435\u0433\u043e\u0434\u043d\u044f: %d \u0446\u0438\u043a\u043b. (%d \u043c\u0438\u043d)", m_focusTodayCycles, m_focusTodayMinutes);
+                int fsw = MeasureTextWidth(2, fsBuf);
+                DrawTextStr(2, cx - fsw * 0.5f, contentTop + 58.0f * s, fsBuf, 255, 218, 118, uiAlpha);
+            }
 
             float pct = m_stopwatchMode
                 ? ClampFloat((fmodf(m_stopwatchSec, 60.0f) / 60.0f) * 100.0f, 0.0f, 100.0f)
@@ -5045,7 +5233,8 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
                    m_pendingCmd.saveChibi || m_pendingCmd.saveLyricOffset ||
                    m_pendingCmd.saveTheme || m_pendingCmd.savePinnedTop ||
                    m_pendingCmd.saveT9 || m_pendingCmd.saveXp ||
-                   m_pendingCmd.triggerHolidayBurst)) {
+                   m_pendingCmd.triggerHolidayBurst || m_pendingCmd.saveFocus ||
+                   m_pendingCmd.saveAudioFx)) {
         *outCmd = m_pendingCmd;
         m_pendingCmd = {};
     }
@@ -5120,8 +5309,12 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
         if (m_vinylAngle > kTwoPi) m_vinylAngle -= kTwoPi;
     }
 
-    // Smooth 8-band equalizer bars + Chibi name toast countdown
+    // Smooth 8-band equalizer bars + 16-band Extended EQ + Chibi name toast countdown
     float eqFollow = 1.0f - expf(-dt * 24.0f);
+    for (int bi = 0; bi < 16; ++bi) {
+        m_eq16Smooth[bi] += (audio.bands16[bi] - m_eq16Smooth[bi]) * eqFollow;
+        m_eq16Peak[bi] = audio.peaks16[bi];
+    }
     for (int i = 0; i < 8; ++i) {
         float targetB = audio.active ? audio.bands[i] : (0.10f + 0.05f * sinf(m_animTime * 2.1f + i * 0.6f));
         m_eqSmooth[i] += (targetB - m_eqSmooth[i]) * eqFollow;
@@ -5145,6 +5338,12 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
                 m_timerRemainSec = 0.0f;
                 m_timerRunning = false;
                 m_timerFinishTimer = 6.0f;
+                m_focusTodayCycles++;
+                m_focusTodayMinutes += m_pomodoroMinutes;
+                m_pendingCmd.saveFocus = true;
+                m_pendingCmd.focusCyclesDelta += 1;
+                m_pendingCmd.focusMinutesDelta += m_pomodoroMinutes;
+                AddFriendshipXp(3);
                 m_chibiEngine.OnTimerFinished();
                 PlayTimerChime();
                 m_forceRedraw = true;

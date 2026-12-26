@@ -53,6 +53,14 @@ struct IslandUiCommand {
     int xpDelta = 0;
 
     bool triggerHolidayBurst = false;
+
+    bool saveFocus = false;
+    int focusCyclesDelta = 0;
+    int focusMinutesDelta = 0;
+
+    bool saveAudioFx = false;
+    bool musicVisualizerEnabled = true;
+    bool extendedEqEnabled = false;
 };
 
 struct PinnedAppItem {
@@ -110,7 +118,9 @@ public:
     void SetPinnedTop(bool pinned);
     void SetExtraOptions(bool layoutCapsInd, bool lowBatAlert, bool breakRem, int breakMin,
                          bool miniEq, bool holidays, bool speechBubbles, bool uptimeCurrency, int friendshipXp);
-    void SetUsdRubRate(float rate) { m_usdRubRate = rate; m_forceRedraw = true; }
+    void SetAudioVisualOptions(bool visualizerOn, bool extEqOn, bool nightTintOn);
+    void SetFocusStats(int cycles, int minutes) { m_focusTodayCycles = cycles; m_focusTodayMinutes = minutes; m_forceRedraw = true; }
+    void SetUsdRubRate(float rate, float prevRate = 0.0f) { m_usdRubRate = rate; m_usdRubPrevRate = prevRate; m_forceRedraw = true; }
     void ShowSpeechBubble(const wchar_t* text, float durationSec = 4.2f);
     void AddFriendshipXp(int delta);
     int FriendshipXp() const { return m_friendshipXp; }
@@ -197,6 +207,8 @@ private:
         HIT_MEDIA_SYNC_MINUS,
         HIT_MEDIA_SYNC_PLUS,
         HIT_MEDIA_SEEK,
+        HIT_MEDIA_VIZ_TOGGLE,
+        HIT_MEDIA_EQ_TOGGLE,
         HIT_WEATHER_SEARCH_BOX,
         HIT_WEATHER_REFRESH,
         HIT_WEATHER_LIVE_TOGGLE,
@@ -461,6 +473,14 @@ private:
     bool m_showUptimeCurrency = true;
     int m_friendshipXp = 0;
     float m_usdRubRate = 0.0f;
+    float m_usdRubPrevRate = 0.0f;
+    bool m_musicVisualizerEnabled = true;
+    bool m_extendedEqEnabled = false;
+    bool m_nightTintEnabled = false;
+    int m_focusTodayCycles = 0;
+    int m_focusTodayMinutes = 0;
+    float m_eq16Smooth[16] = {};
+    float m_eq16Peak[16] = {};
     WORD m_lastLangId = 0;
     bool m_lastCaps = false;
     float m_indBadgeTimer = 0.0f;

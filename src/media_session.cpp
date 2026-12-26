@@ -150,12 +150,68 @@ void CleanTrackToken(const wchar_t* src, wchar_t* dst, int dstCap) {
         if (ch == L'[') { brackDepth++; continue; }
         if (ch == L']' && brackDepth > 0) { brackDepth--; continue; }
         if (parenDepth == 0 && brackDepth == 0) {
-            if (wcsncmp(src + i, L" - Topic", 8) == 0) break;
+            if (wcsncmp(src + i, L" - Topic", 8) == 0 ||
+                wcsncmp(src + i, L" | ", 3) == 0 ||
+                wcsncmp(src + i, L" feat.", 6) == 0 ||
+                wcsncmp(src + i, L" ft.", 4) == 0 ||
+                wcsncmp(src + i, L" prod.", 6) == 0 ||
+                wcsncmp(src + i, L" - Single", 9) == 0) {
+                break;
+            }
             dst[out++] = ch;
         }
     }
-    while (out > 0 && (dst[out - 1] == L' ' || dst[out - 1] == L'-')) --out;
+    while (out > 0 && (dst[out - 1] == L' ' || dst[out - 1] == L'-' || dst[out - 1] == L'\u2013' || dst[out - 1] == L'\u2014')) --out;
     dst[out] = 0;
+}
+
+bool SplitArtistDashTitle(const wchar_t* rawTitle, wchar_t* outA, int aCap, wchar_t* outT, int tCap) {
+    if (!rawTitle || !outA || !outT) return false;
+    static const wchar_t* const kSeps[] = { L" - ", L" \u2014 ", L" \u2013 " };
+    for (const wchar_t* sep : kSeps) {
+        const wchar_t* p = wcsstr(rawTitle, sep);
+        if (p && p > rawTitle + 1) {
+            int al = static_cast<int>(p - rawTitle);
+            if (al >= aCap) al = aCap - 1;
+            memcpy(outA, rawTitle, static_cast<size_t>(al) * sizeof(wchar_t));
+            outA[al] = 0;
+            lstrcpynW(outT, p + wcslen(sep), tCap);
+            return outA[0] && outT[0];
+        }
+    }
+    return false;
+}
+
+int BuildTimedLinesFromPlain(const char* plainUtf8, int64_t durMs, LrcLine* outLines, int maxLines) {
+    if (!plainUtf8 || !plainUtf8[0] || !outLines || maxLines <= 0) return 0;
+    // Collect non-empty lines first
+    int count = 0;
+    const char* p = plainUtf8;
+    while (*p && count < maxLines) {
+        while (*p == '\r' || *p == '\n' || *p == ' ' || *p == '\t') ++p;
+        if (!*p) break;
+        const char* e = p;
+        while (*e && *e != '\n' && *e != '\r') ++e;
+        int len = static_cast<int>(e - p);
+        while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) --len;
+        if (len > 0) {
+            char tmp[256] = {};
+            if (len > 250) len = 250;
+            memcpy(tmp, p, static_cast<size_t>(len));
+            MultiByteToWideChar(CP_UTF8, 0, tmp, -1, outLines[count].text, 128);
+            outLines[count].wordTagCount = 0;
+            ++count;
+        }
+        p = e;
+    }
+    if (count == 0) return 0;
+    int64_t totalMs = (durMs > 15000 && durMs < 900000) ? (durMs - 6000) : static_cast<int64_t>(count) * 3200LL;
+    int64_t stepMs = totalMs / count;
+    if (stepMs < 1400) stepMs = 1400;
+    for (int i = 0; i < count; ++i) {
+        outLines[i].timeMs = 2000 + static_cast<int64_t>(i) * stepMs;
+    }
+    return count;
 }
 
 void BuildLrcCachePath(const wchar_t* artist, const wchar_t* title, wchar_t* outPath, int capChars) {
@@ -221,7 +277,7 @@ void SaveCachedLrc(const wchar_t* path, const char* utf8Lrc) {
     }
 }
 
-bool SearchLrclibSynced(const wchar_t* queryRaw, char* respBuf, int respCap, LrcLine* outLines, int* outCount, const wchar_t* cachePath) {
+bool SearchLrclibSynced(const wchar_t* queryRaw, int64_t durMs, char* respBuf, int respCap, LrcLine* outLines, int* outCount, const wchar_t* cachePath) {
     if (!queryRaw || !queryRaw[0] || !respBuf || !outLines || !outCount) return false;
     wchar_t encQ[400] = {};
     UrlEncodeUtf8W(queryRaw, encQ, 400);
@@ -246,11 +302,27 @@ bool SearchLrclibSynced(const wchar_t* queryRaw, char* respBuf, int respCap, Lrc
         }
         scan = hit + 14;
     }
+    // Fallback to plainLyrics -> evenly timed scrolling lines when syncedLyrics is null!
+    if (!ok) {
+        scan = respBuf;
+        while (scan && *scan) {
+            const char* hit = strstr(scan, "\"plainLyrics\"");
+            if (!hit) break;
+            if (JsonFindStringFieldUtf8(hit, "plainLyrics", lrcBuf, 65536) && lrcBuf[0]) {
+                *outCount = BuildTimedLinesFromPlain(lrcBuf, durMs, outLines, kMaxLrcLines);
+                if (*outCount > 0) {
+                    ok = true;
+                    break;
+                }
+            }
+            scan = hit + 13;
+        }
+    }
     HeapFree(GetProcessHeap(), 0, lrcBuf);
     return ok;
 }
 
-void FetchLyricsForTrack(const wchar_t* artist, const wchar_t* title, LrcLine* outLines, int* outCount) {
+void FetchLyricsForTrack(const wchar_t* artist, const wchar_t* title, int64_t durMs, LrcLine* outLines, int* outCount) {
     *outCount = 0;
     if (!title || !title[0]) return;
 
@@ -260,55 +332,77 @@ void FetchLyricsForTrack(const wchar_t* artist, const wchar_t* title, LrcLine* o
         return; // Instant zero-network cache hit!
     }
 
+    wchar_t cleanA[64] = {}, cleanT[96] = {};
+    if (artist && artist[0]) CleanTrackToken(artist, cleanA, 64);
+    CleanTrackToken(title, cleanT, 96);
+
+    // Handle YouTube/browser titles like "Artist - Song Title"
+    wchar_t splitA[64] = {}, splitT[96] = {};
+    bool hasSplit = SplitArtistDashTitle(cleanT[0] ? cleanT : title, splitA, 64, splitT, 96);
+
     wchar_t encArtist[256] = {};
     wchar_t encTitle[256] = {};
-    if (artist && artist[0]) UrlEncodeUtf8W(artist, encArtist, 256);
-    UrlEncodeUtf8W(title, encTitle, 256);
+    if (cleanA[0]) UrlEncodeUtf8W(cleanA, encArtist, 256);
+    else if (artist && artist[0]) UrlEncodeUtf8W(artist, encArtist, 256);
+    UrlEncodeUtf8W(cleanT[0] ? cleanT : title, encTitle, 256);
 
     char* resp = static_cast<char*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 131072));
     if (!resp) return;
 
     bool gotLrc = false;
     wchar_t path[700] = {};
-    if (encArtist[0]) {
-        swprintf_s(path, L"/api/get?artist_name=%s&track_name=%s", encArtist, encTitle);
-        if (HttpGetUtf8(L"lrclib.net", path, resp, 131072)) {
-            char* lrcBuf = static_cast<char*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 65536));
-            if (lrcBuf) {
-                if (JsonFindStringFieldUtf8(resp, "syncedLyrics", lrcBuf, 65536) && lrcBuf[0]) {
-                    *outCount = ParseLrcLyrics(lrcBuf, outLines, kMaxLrcLines);
-                    if (*outCount > 0) {
-                        SaveCachedLrc(cachePath, lrcBuf);
-                        gotLrc = true;
-                    }
-                }
-                HeapFree(GetProcessHeap(), 0, lrcBuf);
-            }
+    auto tryExactGet = [&](const wchar_t* eA, const wchar_t* eT) -> bool {
+        if (!eA[0] || !eT[0]) return false;
+        if (durMs > 15000 && durMs < 900000) {
+            swprintf_s(path, L"/api/get?artist_name=%s&track_name=%s&duration=%lld", eA, eT, durMs / 1000LL);
+        } else {
+            swprintf_s(path, L"/api/get?artist_name=%s&track_name=%s", eA, eT);
         }
+        if (!HttpGetUtf8(L"lrclib.net", path, resp, 131072)) return false;
+        char* lrcBuf = static_cast<char*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 65536));
+        if (!lrcBuf) return false;
+        bool ok = false;
+        if (JsonFindStringFieldUtf8(resp, "syncedLyrics", lrcBuf, 65536) && lrcBuf[0]) {
+            *outCount = ParseLrcLyrics(lrcBuf, outLines, kMaxLrcLines);
+            if (*outCount > 0) { SaveCachedLrc(cachePath, lrcBuf); ok = true; }
+        }
+        if (!ok && JsonFindStringFieldUtf8(resp, "plainLyrics", lrcBuf, 65536) && lrcBuf[0]) {
+            *outCount = BuildTimedLinesFromPlain(lrcBuf, durMs, outLines, kMaxLrcLines);
+            ok = (*outCount > 0);
+        }
+        HeapFree(GetProcessHeap(), 0, lrcBuf);
+        return ok;
+    };
+
+    gotLrc = tryExactGet(encArtist, encTitle);
+    if (!gotLrc && hasSplit) {
+        wchar_t ea2[256] = {}, et2[256] = {};
+        UrlEncodeUtf8W(splitA, ea2, 256);
+        UrlEncodeUtf8W(splitT, et2, 256);
+        gotLrc = tryExactGet(ea2, et2);
     }
 
-    // Fallback search query with raw artist + title
+    // Fallback search queries: raw -> cleaned -> split "Artist - Title" -> title only
     if (!gotLrc) {
         wchar_t qRaw[200] = {};
         if (artist && artist[0]) swprintf_s(qRaw, L"%s %s", artist, title);
         else lstrcpynW(qRaw, title, 200);
-        gotLrc = SearchLrclibSynced(qRaw, resp, 131072, outLines, outCount, cachePath);
+        gotLrc = SearchLrclibSynced(qRaw, durMs, resp, 131072, outLines, outCount, cachePath);
     }
-
-    // Cleaned fallback (strips "- Topic", "(Official Video)", "[feat. ...]" etc.)
-    if (!gotLrc) {
-        wchar_t cleanA[64] = {}, cleanT[96] = {};
-        if (artist && artist[0]) CleanTrackToken(artist, cleanA, 64);
-        CleanTrackToken(title, cleanT, 96);
-        if (cleanT[0]) {
-            wchar_t qClean[200] = {};
-            if (cleanA[0]) swprintf_s(qClean, L"%s %s", cleanA, cleanT);
-            else lstrcpynW(qClean, cleanT, 200);
-            gotLrc = SearchLrclibSynced(qClean, resp, 131072, outLines, outCount, cachePath);
-            if (!gotLrc && cleanA[0]) {
-                gotLrc = SearchLrclibSynced(cleanT, resp, 131072, outLines, outCount, cachePath);
-            }
-        }
+    if (!gotLrc && cleanT[0]) {
+        wchar_t qClean[200] = {};
+        if (cleanA[0]) swprintf_s(qClean, L"%s %s", cleanA, cleanT);
+        else lstrcpynW(qClean, cleanT, 200);
+        gotLrc = SearchLrclibSynced(qClean, durMs, resp, 131072, outLines, outCount, cachePath);
+    }
+    if (!gotLrc && hasSplit) {
+        wchar_t qSp[200] = {};
+        swprintf_s(qSp, L"%s %s", splitA, splitT);
+        gotLrc = SearchLrclibSynced(qSp, durMs, resp, 131072, outLines, outCount, cachePath);
+        if (!gotLrc) gotLrc = SearchLrclibSynced(splitT, durMs, resp, 131072, outLines, outCount, cachePath);
+    }
+    if (!gotLrc && cleanT[0] && cleanA[0]) {
+        gotLrc = SearchLrclibSynced(cleanT, durMs, resp, 131072, outLines, outCount, cachePath);
     }
 
     HeapFree(GetProcessHeap(), 0, resp);
@@ -627,7 +721,11 @@ void MediaSessionMonitor::LyricsLoop() {
         LrcLine* lrcTmp = static_cast<LrcLine*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(LrcLine) * kMaxLrcLines));
         if (lrcTmp) {
             int lrcCnt = 0;
-            FetchLyricsForTrack(artist, title, lrcTmp, &lrcCnt);
+            int64_t durMs = 0;
+            EnterCriticalSection(&m_lock);
+            durMs = m_snap.durationMs;
+            LeaveCriticalSection(&m_lock);
+            FetchLyricsForTrack(artist, title, durMs, lrcTmp, &lrcCnt);
             EnterCriticalSection(&m_lock);
             if (seq == m_lyricsReqSeq && lstrcmpW(m_snap.title, title) == 0) {
                 m_snap.lyricCount = lrcCnt;

@@ -213,6 +213,10 @@ void SettingsWindow::DrawStylePreview(HDC hdc, int x0, int y0, int x1, int y1, I
     case IslandTheme::AutumnAmber: fillC = RGB(42, 24, 18); rimC = RGB(255, 178, 86); rad = static_cast<int>(7 * m_dpi); doubleRim = true; break;
     case IslandTheme::CyberNeon:   fillC = RGB(24, 14, 46); rimC = RGB(242, 88, 255); chamfer = true; brackets = true; break;
     case IslandTheme::Obsidian:    fillC = RGB(16, 18, 22); rimC = RGB(178, 190, 208); rad = static_cast<int>(5 * m_dpi); break;
+    case IslandTheme::WinterSnowFrame: fillC = RGB(20, 38, 68); rimC = RGB(236, 246, 255); rad = static_cast<int>(8 * m_dpi); doubleRim = true; break;
+    case IslandTheme::SpringBonsai:    fillC = RGB(52, 28, 46); rimC = RGB(255, 174, 210); rad = ph; doubleRim = true; break;
+    case IslandTheme::SummerSunflower: fillC = RGB(26, 52, 28); rimC = RGB(255, 214, 62); rad = static_cast<int>(9 * m_dpi); doubleRim = true; break;
+    case IslandTheme::AutumnPumpkin:   fillC = RGB(48, 24, 14); rimC = RGB(255, 148, 42); rad = static_cast<int>(8 * m_dpi); doubleRim = true; break;
     }
 
     HBRUSH ib = CreateSolidBrush(fillC);
@@ -240,6 +244,35 @@ void SettingsWindow::DrawStylePreview(HDC hdc, int x0, int y0, int x1, int y1, I
         MoveToEx(hdc, px - 2, py + bl, nullptr); LineTo(hdc, px - 2, py - 2); LineTo(hdc, px + bl, py - 2);
         MoveToEx(hdc, px + pw + 2, py + ph - bl, nullptr); LineTo(hdc, px + pw + 2, py + ph + 2); LineTo(hdc, px + pw - bl, py + ph + 2);
         SelectObject(hdc, op); DeleteObject(bp);
+    }
+
+    // Seasonal mini accents on the 4 new rich-frame previews!
+    if (th == IslandTheme::WinterSnowFrame || th == IslandTheme::SpringBonsai ||
+        th == IslandTheme::SummerSunflower || th == IslandTheme::AutumnPumpkin) {
+        HPEN np = CreatePen(PS_NULL, 0, 0);
+        COLORREF dc = (th == IslandTheme::WinterSnowFrame) ? RGB(236, 246, 255)
+                    : (th == IslandTheme::SpringBonsai)    ? RGB(255, 168, 206)
+                    : (th == IslandTheme::SummerSunflower) ? RGB(255, 214, 48)
+                                                           : RGB(255, 142, 34);
+        HBRUSH db = CreateSolidBrush(dc);
+        ob = SelectObject(hdc, db); op = SelectObject(hdc, np);
+        if (th == IslandTheme::WinterSnowFrame) {
+            for (int k = 0; k < 5; ++k) {
+                int bx = px + 8 + k * ((pw - 16) / 4);
+                Ellipse(hdc, bx - 5, py - 3, bx + 5, py + 4);
+            }
+        } else if (th == IslandTheme::SpringBonsai) {
+            Ellipse(hdc, px - 2, py - 2, px + 8, py + 8);
+            Ellipse(hdc, px + pw - 8, py + ph - 8, px + pw + 2, py + ph + 2);
+        } else if (th == IslandTheme::SummerSunflower) {
+            Ellipse(hdc, px - 2, py + ph - 8, px + 8, py + ph + 2);
+            Ellipse(hdc, px + pw - 8, py + ph - 8, px + pw + 2, py + ph + 2);
+        } else {
+            Ellipse(hdc, px - 2, py + ph - 8, px + 9, py + ph + 2);
+            Ellipse(hdc, px + pw - 9, py + ph - 8, px + pw + 2, py + ph + 2);
+        }
+        SelectObject(hdc, ob); SelectObject(hdc, op);
+        DeleteObject(db); DeleteObject(np);
     }
 
     SetBkMode(hdc, TRANSPARENT);
@@ -290,7 +323,7 @@ void SettingsWindow::Paint(HDC hdc) {
     DrawTextW(mem, L"Осадки, Dynamic Island, 19 чиби, словарь Т9, профили и бэкап", -1, &rS, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     // 5 Navigation Tabs
-    const wchar_t* tabs[5] = { L"Осадки", L"Остров", L"Персонажи (19)", L"Т9 и словарь", L"Система" };
+    const wchar_t* tabs[5] = { L"Осадки", L"Остров", L"Персонажи (25)", L"Т9 и словарь", L"Система" };
     int tabY = static_cast<int>(58 * s), tabH = static_cast<int>(32 * s);
     int tabW = (cw - gap * 4) / 5;
     for (int i = 0; i < 5; ++i) {
@@ -371,19 +404,22 @@ void SettingsWindow::Paint(HDC hdc) {
         DrawPill(mem, pad + halfW + gap, cy, pad + cw, cy + bh, L"🧹 Убрать всё с экрана", false, m_hoverIdx == m_hitCount, static_cast<int>(10 * s), kAccent);
         AddHit(pad + halfW + gap, cy, pad + cw, cy + bh, SettingsAction::ClearScreen);
     } else if (m_tab == 1) {
-        // === ОСТРОВ И СТИЛИ ===
+        // === ОСТРОВ И СТИЛИ (12 стилей включая 4 сезонных рамки!) ===
         DrawToggleRow(mem, pad, cy, halfW, L"Dynamic Island", L"Показывать остров сверху", m_state.islandEnabled, SettingsAction::ToggleIsland, m_hitCount);
         DrawToggleRow(mem, pad + halfW + gap, cy, halfW, L"Поверх всех окон", L"Удерживать даже над играми", m_state.islandPinnedTop, SettingsAction::ToggleIslandPin, m_hitCount);
-        cy += static_cast<int>(56 * s);
+        cy += static_cast<int>(54 * s);
 
         SelectObject(mem, m_fSec); SetTextColor(mem, kTextMuted);
-        RECT rst = { pad, cy, W - pad, cy + static_cast<int>(16 * s) };
-        DrawTextW(mem, L"СТИЛЬ ВНЕШНЕГО ВИДА ОСТРОВА (ФОРМА И РАМКА)", -1, &rst, DT_LEFT | DT_SINGLELINE);
-        cy += static_cast<int>(20 * s);
+        RECT rst = { pad, cy, W - pad - 120, cy + static_cast<int>(16 * s) };
+        DrawTextW(mem, L"СТИЛЬ ОСТРОВА (12: СТЕКЛО + ПЛОТНЫЕ СЕЗОННЫЕ РАМКИ)", -1, &rst, DT_LEFT | DT_SINGLELINE);
+        DrawPill(mem, pad + cw - static_cast<int>(126 * s), cy - static_cast<int>(4 * s), pad + cw, cy + static_cast<int>(18 * s),
+                 L"🎲 Случайный", false, m_hoverIdx == m_hitCount, static_cast<int>(7 * s), kAccent);
+        AddHit(pad + cw - static_cast<int>(126 * s), cy - static_cast<int>(4 * s), pad + cw, cy + static_cast<int>(18 * s), SettingsAction::RandomTheme);
+        cy += static_cast<int>(21 * s);
 
-        int gCol = 4, gGap = static_cast<int>(8 * s);
+        int gCol = 4, gGap = static_cast<int>(6 * s);
         int gW = (cw - gGap * (gCol - 1)) / gCol;
-        int gH = static_cast<int>(58 * s);
+        int gH = static_cast<int>(49 * s);
         for (int ti = 0; ti < kThemeCount; ++ti) {
             int r = ti / 4, c = ti % 4;
             int x0 = pad + c * (gW + gGap), y0 = cy + r * (gH + gGap);
@@ -391,88 +427,93 @@ void SettingsWindow::Paint(HDC hdc) {
             DrawStylePreview(mem, x0, y0, x0 + gW, y0 + gH, th, m_state.theme == th, m_hoverIdx == m_hitCount);
             AddHit(x0, y0, x0 + gW, y0 + gH, SettingsAction::SetTheme, ti);
         }
-        cy += gH * 2 + gGap + static_cast<int>(14 * s);
+        cy += gH * 3 + gGap * 2 + static_cast<int>(12 * s);
 
         SelectObject(mem, m_fSec); SetTextColor(mem, kTextMuted);
-        RECT rop = { pad, cy, pad + static_cast<int>(126 * s), cy + static_cast<int>(28 * s) };
+        RECT rop = { pad, cy, pad + static_cast<int>(120 * s), cy + static_cast<int>(26 * s) };
         DrawTextW(mem, L"ПРОЗРАЧНОСТЬ", -1, &rop, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-        const int ops[4] = { 15, 28, 45, 65 };
-        const wchar_t* opL[4] = { L"15% Хрусталь", L"28% Стекло", L"45% Матовый", L"65% Плотный" };
-        int ox0 = pad + static_cast<int>(132 * s);
-        int ow = (cw - static_cast<int>(132 * s) - gap * 3) / 4;
-        int oh = static_cast<int>(28 * s);
+        const int ops[4] = { 15, 28, 45, 78 };
+        const wchar_t* opL[4] = { L"15% Хрусталь", L"28% Стекло", L"45% Матовый", L"78% Плотный" };
+        int ox0 = pad + static_cast<int>(124 * s);
+        int ow = (cw - static_cast<int>(124 * s) - gap * 3) / 4;
+        int oh = static_cast<int>(26 * s);
         for (int i = 0; i < 4; ++i) {
             int x = ox0 + i * (ow + gap);
             bool act = (i == 0 && m_state.islandOpacity <= 18) ||
                        (i == 1 && m_state.islandOpacity > 18 && m_state.islandOpacity <= 35) ||
-                       (i == 2 && m_state.islandOpacity > 35 && m_state.islandOpacity <= 55) ||
-                       (i == 3 && m_state.islandOpacity > 55);
-            DrawPill(mem, x, cy, x + ow, cy + oh, opL[i], act, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
+                       (i == 2 && m_state.islandOpacity > 35 && m_state.islandOpacity <= 60) ||
+                       (i == 3 && m_state.islandOpacity > 60);
+            DrawPill(mem, x, cy, x + ow, cy + oh, opL[i], act, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
             AddHit(x, cy, x + ow, cy + oh, SettingsAction::SetOpacity, ops[i]);
         }
-        cy += oh + static_cast<int>(14 * s);
+        cy += oh + static_cast<int>(10 * s);
 
-        int thirdW = (cw - gap * 2) / 3;
-        int th = static_cast<int>(34 * s);
-        DrawPill(mem, pad, cy, pad + thirdW, cy + th, m_state.showLyricsOnPill ? L"✓ Караоке и обложка" : L"Караоке и обложка",
-                 m_state.showLyricsOnPill, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
-        AddHit(pad, cy, pad + thirdW, cy + th, SettingsAction::ToggleLyrics);
-        DrawPill(mem, pad + thirdW + gap, cy, pad + thirdW * 2 + gap, cy + th, m_state.adaptiveCoverGlass ? L"✓ Адапт. цвет обложки" : L"Адапт. цвет обложки",
-                 m_state.adaptiveCoverGlass, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
-        AddHit(pad + thirdW + gap, cy, pad + thirdW * 2 + gap, cy + th, SettingsAction::ToggleAdaptiveGlass);
-        DrawPill(mem, pad + (thirdW + gap) * 2, cy, pad + cw, cy + th, m_state.vinylMode ? L"✓ Винил-пластинка" : L"Винил-пластинка",
-                 m_state.vinylMode, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
-        AddHit(pad + (thirdW + gap) * 2, cy, pad + cw, cy + th, SettingsAction::ToggleVinyl);
-        cy += th + static_cast<int>(10 * s);
-
+        int th = static_cast<int>(29 * s);
         int qW = (cw - gap * 3) / 4;
+        DrawPill(mem, pad, cy, pad + qW, cy + th, m_state.showLyricsOnPill ? L"✓ Караоке" : L"Караоке",
+                 m_state.showLyricsOnPill, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
+        AddHit(pad, cy, pad + qW, cy + th, SettingsAction::ToggleLyrics);
+        DrawPill(mem, pad + (qW + gap), cy, pad + qW * 2 + gap, cy + th, m_state.musicVisualizerEnabled ? L"✓ Визуализатор" : L"Визуализатор",
+                 m_state.musicVisualizerEnabled, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
+        AddHit(pad + (qW + gap), cy, pad + qW * 2 + gap, cy + th, SettingsAction::ToggleMusicViz);
+        DrawPill(mem, pad + (qW + gap) * 2, cy, pad + qW * 3 + gap * 2, cy + th, m_state.extendedEqEnabled ? L"✓ 16-EQ" : L"16-EQ",
+                 m_state.extendedEqEnabled, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
+        AddHit(pad + (qW + gap) * 2, cy, pad + qW * 3 + gap * 2, cy + th, SettingsAction::ToggleExtendedEq);
+        DrawPill(mem, pad + (qW + gap) * 3, cy, pad + cw, cy + th, m_state.nightTintEnabled ? L"✓ Ночь 22–07" : L"Ночь 22–07",
+                 m_state.nightTintEnabled, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
+        AddHit(pad + (qW + gap) * 3, cy, pad + cw, cy + th, SettingsAction::ToggleNightTint);
+        cy += th + static_cast<int>(7 * s);
+
         DrawPill(mem, pad, cy, pad + qW, cy + th, m_state.showMiniEqEdge ? L"✓ Мини-EQ" : L"Мини-EQ",
-                 m_state.showMiniEqEdge, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
+                 m_state.showMiniEqEdge, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
         AddHit(pad, cy, pad + qW, cy + th, SettingsAction::ToggleMiniEq);
         DrawPill(mem, pad + (qW + gap), cy, pad + qW * 2 + gap, cy + th, m_state.showLayoutCapsInd ? L"✓ RU/EN/CAPS" : L"RU/EN/CAPS",
-                 m_state.showLayoutCapsInd, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
+                 m_state.showLayoutCapsInd, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
         AddHit(pad + (qW + gap), cy, pad + qW * 2 + gap, cy + th, SettingsAction::ToggleLayoutInd);
         DrawPill(mem, pad + (qW + gap) * 2, cy, pad + qW * 3 + gap * 2, cy + th, m_state.chibiSpeechBubbles ? L"✓ Реплики чиби" : L"Реплики чиби",
-                 m_state.chibiSpeechBubbles, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
+                 m_state.chibiSpeechBubbles, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
         AddHit(pad + (qW + gap) * 2, cy, pad + qW * 3 + gap * 2, cy + th, SettingsAction::ToggleSpeechBubbles);
         DrawPill(mem, pad + (qW + gap) * 3, cy, pad + cw, cy + th, m_state.holidayEasterEggs ? L"✓ Праздники" : L"Праздники",
-                 m_state.holidayEasterEggs, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
+                 m_state.holidayEasterEggs, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), kAccent);
         AddHit(pad + (qW + gap) * 3, cy, pad + cw, cy + th, SettingsAction::ToggleHolidays);
     } else if (m_tab == 2) {
-        // === ПЕРСОНАЖИ (19 чиби + уровень дружбы) ===
+        // === ПЕРСОНАЖИ (25 чиби, включая 6 из Dota 2!) ===
         int fLvl = ChibiEngine::FriendshipLevelFromXp(m_state.chibiFriendshipXp);
         wchar_t fBuf[128] = {};
-        swprintf_s(fBuf, L"Уровень дружбы: Ур. %d  ·  %d XP  ·  Аксессуар: %s",
+        swprintf_s(fBuf, L"Дружба: Ур. %d · %d XP · %s",
                    fLvl, m_state.chibiFriendshipXp, ChibiEngine::GetAccessoryName(fLvl));
         HBRUSH fb = CreateSolidBrush(kCardBg);
         HPEN fp = CreatePen(PS_SOLID, 1, RGB(78, 128, 178));
         HGDIOBJ ob = SelectObject(mem, fb), op = SelectObject(mem, fp);
-        RoundRect(mem, pad, cy, pad + cw, cy + static_cast<int>(36 * s), static_cast<int>(10 * s), static_cast<int>(10 * s));
+        RoundRect(mem, pad, cy, pad + cw - static_cast<int>(136 * s), cy + static_cast<int>(32 * s), static_cast<int>(9 * s), static_cast<int>(9 * s));
         SelectObject(mem, ob); SelectObject(mem, op);
         DeleteObject(fb); DeleteObject(fp);
         SelectObject(mem, m_fBtn); SetTextColor(mem, RGB(255, 222, 118));
-        RECT rf = { pad + 14, cy, pad + cw - 14, cy + static_cast<int>(36 * s) };
-        DrawTextW(mem, fBuf, -1, &rf, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        cy += static_cast<int>(48 * s);
+        RECT rf = { pad + 12, cy, pad + cw - static_cast<int>(142 * s), cy + static_cast<int>(32 * s) };
+        DrawTextW(mem, fBuf, -1, &rf, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawPill(mem, pad + cw - static_cast<int>(128 * s), cy, pad + cw, cy + static_cast<int>(32 * s),
+                 L"🎲 Случайный", false, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), kAccent);
+        AddHit(pad + cw - static_cast<int>(128 * s), cy, pad + cw, cy + static_cast<int>(32 * s), SettingsAction::RandomChibi);
+        cy += static_cast<int>(42 * s);
 
-        int cols = 4, cg = static_cast<int>(8 * s);
+        int cols = 5, cg = static_cast<int>(6 * s);
         int bW = (cw - cg * (cols - 1)) / cols;
-        int bH = static_cast<int>(38 * s);
+        int bH = static_cast<int>(36 * s);
         for (int ci = 0; ci < kChibiCount; ++ci) {
             int r = ci / cols, c = ci % cols;
             int x0 = pad + c * (bW + cg), y0 = cy + r * (bH + cg);
             auto ct = static_cast<ChibiType>(ci);
             bool act = (m_state.chibi == ct);
-            COLORREF ac = (ci >= 16) ? RGB(255, 198, 92) : kAccent;
+            COLORREF ac = (ci >= 19) ? RGB(118, 242, 168) : ((ci >= 16) ? RGB(255, 198, 92) : kAccent);
             DrawPill(mem, x0, y0, x0 + bW, y0 + bH, ChibiEngine::GetChibiDisplayName(ct),
-                     act, m_hoverIdx == m_hitCount, static_cast<int>(9 * s), ac, ci >= 16);
+                     act, m_hoverIdx == m_hitCount, static_cast<int>(8 * s), ac, ci >= 16);
             AddHit(x0, y0, x0 + bW, y0 + bH, SettingsAction::SetChibi, ci);
         }
-        cy += ((kChibiCount + cols - 1) / cols) * (bH + cg) + static_cast<int>(18 * s);
+        cy += ((kChibiCount + cols - 1) / cols) * (bH + cg) + static_cast<int>(16 * s);
 
-        int ah = static_cast<int>(38 * s);
+        int ah = static_cast<int>(36 * s);
         DrawPill(mem, pad, cy, pad + halfW, cy + ah,
-                 m_isPerched ? L"↩ Вернуть персонажа на остров" : L"🪟 Посадить персонажа на окно",
+                 m_isPerched ? L"↩ Вернуть на остров" : L"🪟 Посадить на окно",
                  m_isPerched, m_hoverIdx == m_hitCount, static_cast<int>(10 * s), kAccent);
         AddHit(pad, cy, pad + halfW, cy + ah, SettingsAction::TogglePerch);
         DrawPill(mem, pad + halfW + gap, cy, pad + cw, cy + ah,

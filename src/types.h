@@ -53,9 +53,15 @@ enum class ChibiType : int {
     Pikachu    = 15,
     Claude     = 16,
     Gpt        = 17,
-    Gemini     = 18
+    Gemini     = 18,
+    Pudge      = 19,
+    Invoker    = 20,
+    AntiMage   = 21,
+    Juggernaut = 22,
+    ShadowFiend = 23,
+    CrystalMaiden = 24
 };
-constexpr int kChibiCount = 19;
+constexpr int kChibiCount = 25;
 
 enum class ChibiEmotion : int {
     Calm = 0,
@@ -101,9 +107,13 @@ enum class IslandTheme : int {
     EmeraldSun  = 4,
     AutumnAmber = 5,
     CyberNeon   = 6,
-    Obsidian    = 7
+    Obsidian    = 7,
+    WinterSnowFrame = 8,
+    SpringBonsai    = 9,
+    SummerSunflower = 10,
+    AutumnPumpkin   = 11
 };
-constexpr int kThemeCount = 8;
+constexpr int kThemeCount = 12;
 
 enum class AppProfile : int {
     Custom = 0,
@@ -150,6 +160,15 @@ struct AppSettings {
     bool holidayEasterEggs     = true;
     bool chibiSpeechBubbles    = true;
     bool showUptimeCurrency    = true;
+    bool musicVisualizerEnabled = true;
+    bool extendedEqEnabled     = false;
+    bool nightTintEnabled      = false;
+    float usdRubRate           = 0.0f;
+    float usdRubPrevRate       = 0.0f;
+    int usdRubLastDay          = 0;
+    int focusTodayDay          = 0;
+    int focusTodayCycles       = 0;
+    int focusTodayMinutes      = 0;
     int chibiFriendshipXp      = 0;
     AppProfile profile         = AppProfile::Custom;
     WeatherOverride weatherOverride = WeatherOverride::Auto;

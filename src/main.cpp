@@ -215,6 +215,15 @@ void LoadSettings(ds::AppSettings& s) {
     s.holidayEasterEggs = readDword(L"HolidayEasterEggs", 1) != 0;
     s.chibiSpeechBubbles = readDword(L"ChibiSpeechBubbles", 1) != 0;
     s.showUptimeCurrency = readDword(L"ShowUptimeCurrency", 1) != 0;
+    s.musicVisualizerEnabled = readDword(L"MusicVisualizerEnabled", 1) != 0;
+    s.extendedEqEnabled = readDword(L"ExtendedEqEnabled", 0) != 0;
+    s.nightTintEnabled = readDword(L"NightTintEnabled", 0) != 0;
+    s.usdRubRate = static_cast<float>(readDword(L"UsdRubRateX100", 0)) / 100.0f;
+    s.usdRubPrevRate = static_cast<float>(readDword(L"UsdRubPrevX100", 0)) / 100.0f;
+    s.usdRubLastDay = static_cast<int>(readDword(L"UsdRubLastDay", 0));
+    s.focusTodayDay = static_cast<int>(readDword(L"FocusTodayDay", 0));
+    s.focusTodayCycles = static_cast<int>(readDword(L"FocusTodayCycles", 0));
+    s.focusTodayMinutes = static_cast<int>(readDword(L"FocusTodayMinutes", 0));
     s.chibiFriendshipXp = ds::ClampInt(static_cast<int>(readDword(L"ChibiFriendshipXp", 0)), 0, 100000);
     s.profile = static_cast<ds::AppProfile>(ds::ClampInt(static_cast<int>(readDword(L"Profile", 0)), 0, 3));
     s.weatherOverride = static_cast<ds::WeatherOverride>(ds::ClampInt(static_cast<int>(readDword(L"WeatherOverride", 0)), 0, ds::kWeatherOverrideCount - 1));
@@ -266,6 +275,15 @@ void SaveSettings(const ds::AppSettings& s) {
     writeDword(L"HolidayEasterEggs", s.holidayEasterEggs ? 1u : 0u);
     writeDword(L"ChibiSpeechBubbles", s.chibiSpeechBubbles ? 1u : 0u);
     writeDword(L"ShowUptimeCurrency", s.showUptimeCurrency ? 1u : 0u);
+    writeDword(L"MusicVisualizerEnabled", s.musicVisualizerEnabled ? 1u : 0u);
+    writeDword(L"ExtendedEqEnabled", s.extendedEqEnabled ? 1u : 0u);
+    writeDword(L"NightTintEnabled", s.nightTintEnabled ? 1u : 0u);
+    writeDword(L"UsdRubRateX100", static_cast<DWORD>(s.usdRubRate > 0.0f ? s.usdRubRate * 100.0f : 0.0f));
+    writeDword(L"UsdRubPrevX100", static_cast<DWORD>(s.usdRubPrevRate > 0.0f ? s.usdRubPrevRate * 100.0f : 0.0f));
+    writeDword(L"UsdRubLastDay", static_cast<DWORD>(s.usdRubLastDay));
+    writeDword(L"FocusTodayDay", static_cast<DWORD>(s.focusTodayDay));
+    writeDword(L"FocusTodayCycles", static_cast<DWORD>(s.focusTodayCycles));
+    writeDword(L"FocusTodayMinutes", static_cast<DWORD>(s.focusTodayMinutes));
     writeDword(L"ChibiFriendshipXp", static_cast<DWORD>(s.chibiFriendshipXp));
     writeDword(L"Profile", static_cast<DWORD>(s.profile));
     writeDword(L"WeatherOverride", static_cast<DWORD>(s.weatherOverride));
@@ -460,11 +478,30 @@ void SyncSettingsUi(AppState& app) {
 }
 
 void SyncIslandExtra(AppState& app) {
+    SYSTEMTIME st = {};
+    GetLocalTime(&st);
+    int today = st.wYear * 400 + st.wMonth * 32 + st.wDay;
+    if (app.settings.focusTodayDay != today) {
+        app.settings.focusTodayDay = today;
+        app.settings.focusTodayCycles = 0;
+        app.settings.focusTodayMinutes = 0;
+    }
     app.island.SetExtraOptions(app.settings.showLayoutCapsInd, app.settings.lowBatteryAlert,
                                app.settings.breakReminderEnabled, app.settings.breakReminderMin,
                                app.settings.showMiniEqEdge, app.settings.holidayEasterEggs,
                                app.settings.chibiSpeechBubbles, app.settings.showUptimeCurrency,
                                app.settings.chibiFriendshipXp);
+    app.island.SetAudioVisualOptions(app.settings.musicVisualizerEnabled, app.settings.extendedEqEnabled, app.settings.nightTintEnabled);
+    app.island.SetFocusStats(app.settings.focusTodayCycles, app.settings.focusTodayMinutes);
+    if (app.settings.usdRubRate > 1.0f) {
+        app.island.SetUsdRubRate(app.settings.usdRubRate, app.settings.usdRubPrevRate);
+    }
+}
+
+int CurrentDayStamp() {
+    SYSTEMTIME st = {};
+    GetLocalTime(&st);
+    return st.wYear * 400 + st.wMonth * 32 + st.wDay;
 }
 
 void ApplyProfile(AppState& app, ds::AppProfile prof) {
@@ -649,29 +686,41 @@ bool ImportBackup(HWND owner, AppState& app) {
 
 DWORD WINAPI FetchUsdRubProc(LPVOID param) {
     HWND target = static_cast<HWND>(param);
-    HINTERNET hSess = WinHttpOpen(L"DesktopSnow/2.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
-    if (!hSess) return 0;
-    WinHttpSetTimeouts(hSess, 4000, 4000, 4000, 5000);
-    HINTERNET hConn = WinHttpConnect(hSess, L"open.er-api.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
-    if (hConn) {
-        HINTERNET hReq = WinHttpOpenRequest(hConn, L"GET", L"/v6/latest/USD", nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE);
-        if (hReq && WinHttpSendRequest(hReq, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(hReq, nullptr)) {
-            char buf[4096] = {};
-            DWORD rd = 0, total = 0;
-            while (total + 512 < sizeof(buf) && WinHttpReadData(hReq, buf + total, 512, &rd) && rd > 0) total += rd;
-            buf[total] = 0;
-            const char* p = strstr(buf, "\"RUB\":");
-            if (p) {
-                float rate = static_cast<float>(atof(p + 6));
-                if (rate > 10.0f && rate < 500.0f) {
-                    PostMessageW(target, WM_APP_RATE_READY, static_cast<WPARAM>(rate * 100.0f), 0);
+    float rate = 0.0f;
+    auto tryFetch = [&](const wchar_t* host, const wchar_t* path, const char* key, bool isCbr) {
+        if (rate > 1.0f) return;
+        HINTERNET hSess = WinHttpOpen(L"DesktopSnow/2.3", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+        if (!hSess) hSess = WinHttpOpen(L"DesktopSnow/2.3", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0);
+        if (!hSess) return;
+        WinHttpSetTimeouts(hSess, 4000, 4000, 4000, 5000);
+        HINTERNET hConn = WinHttpConnect(hSess, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
+        if (hConn) {
+            HINTERNET hReq = WinHttpOpenRequest(hConn, L"GET", path, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE);
+            if (hReq && WinHttpSendRequest(hReq, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(hReq, nullptr)) {
+                char buf[32768] = {};
+                DWORD rd = 0, total = 0;
+                while (total + 1024 < sizeof(buf) && WinHttpReadData(hReq, buf + total, 1024, &rd) && rd > 0) total += rd;
+                buf[total] = 0;
+                const char* p = isCbr ? strstr(buf, "\"USD\"") : strstr(buf, key);
+                if (p) {
+                    const char* v = isCbr ? strstr(p, "\"Value\":") : p;
+                    if (v) {
+                        float r = static_cast<float>(atof(v + (isCbr ? 8 : strlen(key))));
+                        if (r > 10.0f && r < 500.0f) rate = r;
+                    }
                 }
             }
+            if (hReq) WinHttpCloseHandle(hReq);
+            WinHttpCloseHandle(hConn);
         }
-        if (hReq) WinHttpCloseHandle(hReq);
-        WinHttpCloseHandle(hConn);
+        WinHttpCloseHandle(hSess);
+    };
+    // Primary: CBR daily official rate (fast & reliable in Russia), Fallback: open.er-api.com
+    tryFetch(L"www.cbr-xml-daily.ru", L"/daily_json.js", "\"Value\":", true);
+    tryFetch(L"open.er-api.com", L"/v6/latest/USD", "\"RUB\":", false);
+    if (rate > 1.0f) {
+        PostMessageW(target, WM_APP_RATE_READY, static_cast<WPARAM>(rate * 100.0f + 0.5f), 0);
     }
-    WinHttpCloseHandle(hSess);
     return 0;
 }
 
@@ -800,6 +849,35 @@ void HandleSettingsAction(void* ctx, ds::SettingsAction act, int val) {
         SaveSettings(app.settings);
         app.island.SetVinylMode(app.settings.vinylMode);
         break;
+    case ds::SettingsAction::ToggleMusicViz:
+        app.settings.musicVisualizerEnabled = !app.settings.musicVisualizerEnabled;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleExtendedEq:
+        app.settings.extendedEqEnabled = !app.settings.extendedEqEnabled;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNightTint:
+        app.settings.nightTintEnabled = !app.settings.nightTintEnabled;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::RandomTheme: {
+        int next = static_cast<int>(GetTickCount64() % ds::kThemeCount);
+        if (next == static_cast<int>(app.settings.theme)) next = (next + 1) % ds::kThemeCount;
+        app.settings.theme = static_cast<ds::IslandTheme>(next);
+        app.island.SetTheme(app.settings.theme);
+        SaveSettings(app.settings);
+        break;
+    }
+    case ds::SettingsAction::RandomChibi: {
+        int next = static_cast<int>(GetTickCount64() % ds::kChibiCount);
+        if (next == static_cast<int>(app.settings.chibi)) next = (next + 1) % ds::kChibiCount;
+        app.settings.chibi = static_cast<ds::ChibiType>(next);
+        app.island.SetChibi(app.settings.chibi);
+        app.sim.SetActiveChibi(app.settings.chibi);
+        SaveSettings(app.settings);
+        break;
+    }
     case ds::SettingsAction::ToggleMiniEq:
         app.settings.showMiniEqEdge = !app.settings.showMiniEqEdge;
         SyncIslandExtra(app); SaveSettings(app.settings);
@@ -958,9 +1036,18 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         app.globalT9.OnApplyMessage();
         return 0;
 
-    case WM_APP_RATE_READY:
-        app.island.SetUsdRubRate(static_cast<float>(wParam) / 100.0f);
+    case WM_APP_RATE_READY: {
+        float newRate = static_cast<float>(wParam) / 100.0f;
+        int today = CurrentDayStamp();
+        if (app.settings.usdRubRate > 1.0f && app.settings.usdRubLastDay != today) {
+            app.settings.usdRubPrevRate = app.settings.usdRubRate;
+        }
+        app.settings.usdRubRate = newRate;
+        app.settings.usdRubLastDay = today;
+        app.island.SetUsdRubRate(app.settings.usdRubRate, app.settings.usdRubPrevRate);
+        SaveSettings(app.settings);
         return 0;
+    }
 
     case WM_APP_UPDATE_STATUS:
         if (wParam == 1) {
@@ -1680,7 +1767,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
     app.island.SetLyricOffsetMs(app.settings.lyricOffsetMs);
     SyncIslandExtra(app);
     SyncHotkeys(app.hwnd, app.settings.hotkeysEnabled);
-    if (app.settings.showUptimeCurrency) {
+    if (app.settings.showUptimeCurrency && app.settings.usdRubLastDay != CurrentDayStamp()) {
         HANDLE hRate = CreateThread(nullptr, 0, FetchUsdRubProc, app.hwnd, 0, nullptr);
         if (hRate) CloseHandle(hRate);
     }
@@ -1769,6 +1856,21 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
         if (dt > 0.2f) dt = 0.05f;
 
         uint64_t nowMs = GetTickCount64();
+        static uint64_t lastRateCheckMs = nowMs;
+        if (nowMs - lastRateCheckMs >= 1800000ULL) {
+            lastRateCheckMs = nowMs;
+            int today = CurrentDayStamp();
+            if (app.settings.showUptimeCurrency && app.settings.usdRubLastDay != today) {
+                HANDLE hRate = CreateThread(nullptr, 0, FetchUsdRubProc, app.hwnd, 0, nullptr);
+                if (hRate) CloseHandle(hRate);
+            }
+            if (app.settings.focusTodayDay != today) {
+                app.settings.focusTodayDay = today;
+                app.settings.focusTodayCycles = 0;
+                app.settings.focusTodayMinutes = 0;
+                app.island.SetFocusStats(0, 0);
+            }
+        }
         bool windowsChanged = app.tracker.Update(nowMs, app.settings.snowOverMaximized, app.settings.hideInFullscreen);
 
         if (app.settings.hideInFullscreen && app.tracker.IsFullscreenAppActive()) {
@@ -1882,6 +1984,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
             }
             if (uiCmd.triggerHolidayBurst) {
                 app.sim.TriggerHolidayBurst();
+            }
+            if (uiCmd.saveFocus) {
+                app.settings.focusTodayDay = CurrentDayStamp();
+                app.settings.focusTodayCycles += uiCmd.focusCyclesDelta;
+                app.settings.focusTodayMinutes += uiCmd.focusMinutesDelta;
+                needSave = true;
+            }
+            if (uiCmd.saveAudioFx) {
+                app.settings.musicVisualizerEnabled = uiCmd.musicVisualizerEnabled;
+                app.settings.extendedEqEnabled = uiCmd.extendedEqEnabled;
+                needSave = true;
             }
             if (needSave) {
                 SaveSettings(app.settings);
