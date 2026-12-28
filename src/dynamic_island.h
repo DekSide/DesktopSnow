@@ -120,6 +120,10 @@ public:
     void SetExtraOptions(bool layoutCapsInd, bool lowBatAlert, bool breakRem, int breakMin,
                          bool miniEq, bool holidays, bool speechBubbles, bool uptimeCurrency, int friendshipXp);
     void SetAudioVisualOptions(bool visualizerOn, bool extEqOn, bool nightTintOn);
+    void SetCursorHugEnabled(bool enabled);
+    bool IsCursorHugEnabled() const { return m_cursorHugEnabled; }
+    void SetCompanionMinutes(int mins) { m_companionMinutes = mins > 0 ? mins : 0; }
+    int CompanionMinutes() const { return m_companionMinutes; }
     void SetFocusStats(int cycles, int minutes) { m_focusTodayCycles = cycles; m_focusTodayMinutes = minutes; m_forceRedraw = true; }
     void SetUsdRubRate(float rate, float prevRate = 0.0f) { m_usdRubRate = rate; m_usdRubPrevRate = prevRate; m_forceRedraw = true; }
     void ShowSpeechBubble(const wchar_t* text, float durationSec = 4.2f);
@@ -496,6 +500,9 @@ private:
     void UpdateEqBandFromPoint(POINT pt);
 
     // Cursor-hug idle behavior (>6s idle -> chibi leaps onto cursor & hugs; shake to release!)
+    bool m_cursorHugEnabled = true;
+    int m_companionMinutes = 0;
+    float m_companionSecAccum = 0.0f;
     float m_userIdleSec = 0.0f;
     bool m_hugActive = false;
     float m_hugPhase = 0.0f;

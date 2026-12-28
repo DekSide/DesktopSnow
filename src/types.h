@@ -163,6 +163,7 @@ struct AppSettings {
     bool musicVisualizerEnabled = true;
     bool extendedEqEnabled     = false;
     bool nightTintEnabled      = false;
+    bool cursorHugEnabled      = true;
     float usdRubRate           = 0.0f;
     float usdRubPrevRate       = 0.0f;
     int usdRubLastDay          = 0;
@@ -170,6 +171,7 @@ struct AppSettings {
     int focusTodayCycles       = 0;
     int focusTodayMinutes      = 0;
     int chibiFriendshipXp      = 0;
+    int chibiCompanionMinutes  = 0;
     AppProfile profile         = AppProfile::Custom;
     WeatherOverride weatherOverride = WeatherOverride::Auto;
     IslandTheme theme          = IslandTheme::AutoSeason;

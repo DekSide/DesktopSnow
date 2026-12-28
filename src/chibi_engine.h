@@ -57,6 +57,7 @@ public:
 
     int PreloadAllSprites() const;
     int LoadedSpriteCount() const;
+    static const uint32_t* GetSpritePixels(ChibiType type, int* outSize);
     static void ReleaseSharedSprites();
 
     void DrawDuo(const ChibiCanvas& canvas, ChibiType host, ChibiType guest,
@@ -75,13 +76,45 @@ public:
         if (xp >= 10) return 2;
         return 1;
     }
+    static int FriendshipNextThreshold(int xp) {
+        if (xp < 10) return 10;
+        if (xp < 25) return 25;
+        if (xp < 50) return 50;
+        if (xp < 100) return 100;
+        return 100;
+    }
+    static int FriendshipPrevThreshold(int xp) {
+        if (xp < 10) return 0;
+        if (xp < 25) return 10;
+        if (xp < 50) return 25;
+        if (xp < 100) return 50;
+        return 100;
+    }
+    static const wchar_t* GetFriendshipTitle(int level) {
+        switch (level) {
+        case 2: return L"Приятель";
+        case 3: return L"Друг";
+        case 4: return L"Лучший друг";
+        case 5: return L"Легенда";
+        default: return L"Знакомый";
+        }
+    }
+    static const wchar_t* GetFriendshipPerk(int level) {
+        switch (level) {
+        case 2: return L"Бонус: быстрая радость";
+        case 3: return L"Бонус: звезда · XP ×1.2";
+        case 4: return L"Бонус: корона · обнимашки++";
+        case 5: return L"Бонус: радужная аура";
+        default: return L"Побудьте вместе (5 мин = +1 XP)";
+        }
+    }
     static const wchar_t* GetAccessoryName(int level) {
         switch (level) {
-        case 2: return L"Шарфик";
-        case 3: return L"Звёздочка";
-        case 4: return L"Корона";
+        case 2: return L"Быстрое настроение";
+        case 3: return L"Золотая звезда";
+        case 4: return L"Корона героя";
         case 5: return L"Корона + Аура";
-        default: return L"Нет (до 10 XP)";
+        default: return L"До 10 XP";
         }
     }
 

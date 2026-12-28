@@ -225,6 +225,8 @@ void LoadSettings(ds::AppSettings& s) {
     s.focusTodayCycles = static_cast<int>(readDword(L"FocusTodayCycles", 0));
     s.focusTodayMinutes = static_cast<int>(readDword(L"FocusTodayMinutes", 0));
     s.chibiFriendshipXp = ds::ClampInt(static_cast<int>(readDword(L"ChibiFriendshipXp", 0)), 0, 100000);
+    s.chibiCompanionMinutes = ds::ClampInt(static_cast<int>(readDword(L"ChibiCompanionMin", 0)), 0, 10000000);
+    s.cursorHugEnabled = readDword(L"CursorHugEnabled", 1) != 0;
     s.profile = static_cast<ds::AppProfile>(ds::ClampInt(static_cast<int>(readDword(L"Profile", 0)), 0, 3));
     s.weatherOverride = static_cast<ds::WeatherOverride>(ds::ClampInt(static_cast<int>(readDword(L"WeatherOverride", 0)), 0, ds::kWeatherOverrideCount - 1));
     s.lyricOffsetMs = ds::ClampInt(static_cast<int>(readDword(L"LyricOffsetMs", 3000)) - 3000, -3000, 3000);
@@ -285,6 +287,8 @@ void SaveSettings(const ds::AppSettings& s) {
     writeDword(L"FocusTodayCycles", static_cast<DWORD>(s.focusTodayCycles));
     writeDword(L"FocusTodayMinutes", static_cast<DWORD>(s.focusTodayMinutes));
     writeDword(L"ChibiFriendshipXp", static_cast<DWORD>(s.chibiFriendshipXp));
+    writeDword(L"ChibiCompanionMin", static_cast<DWORD>(s.chibiCompanionMinutes));
+    writeDword(L"CursorHugEnabled", s.cursorHugEnabled ? 1u : 0u);
     writeDword(L"Profile", static_cast<DWORD>(s.profile));
     writeDword(L"WeatherOverride", static_cast<DWORD>(s.weatherOverride));
     writeDword(L"LyricOffsetMs", static_cast<DWORD>(ds::ClampInt(s.lyricOffsetMs, -3000, 3000) + 3000));
@@ -492,6 +496,8 @@ void SyncIslandExtra(AppState& app) {
                                app.settings.chibiSpeechBubbles, app.settings.showUptimeCurrency,
                                app.settings.chibiFriendshipXp);
     app.island.SetAudioVisualOptions(app.settings.musicVisualizerEnabled, app.settings.extendedEqEnabled, app.settings.nightTintEnabled);
+    app.island.SetCursorHugEnabled(app.settings.cursorHugEnabled);
+    app.island.SetCompanionMinutes(app.settings.chibiCompanionMinutes);
     app.island.SetFocusStats(app.settings.focusTodayCycles, app.settings.focusTodayMinutes);
     if (app.settings.usdRubRate > 1.0f) {
         app.island.SetUsdRubRate(app.settings.usdRubRate, app.settings.usdRubPrevRate);
@@ -878,6 +884,11 @@ void HandleSettingsAction(void* ctx, ds::SettingsAction act, int val) {
         SaveSettings(app.settings);
         break;
     }
+    case ds::SettingsAction::ToggleCursorHug:
+        app.settings.cursorHugEnabled = !app.settings.cursorHugEnabled;
+        app.island.SetCursorHugEnabled(app.settings.cursorHugEnabled);
+        SaveSettings(app.settings);
+        break;
     case ds::SettingsAction::ToggleMiniEq:
         app.settings.showMiniEqEdge = !app.settings.showMiniEqEdge;
         SyncIslandExtra(app); SaveSettings(app.settings);
@@ -1888,6 +1899,22 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
 
         uint64_t nowMs = GetTickCount64();
         static uint64_t lastRateCheckMs = nowMs;
+        static uint64_t lastCompanionTickMs = nowMs;
+        if (app.settings.islandEnabled && (nowMs - lastCompanionTickMs) >= 60000ULL) {
+            lastCompanionTickMs = nowMs;
+            app.settings.chibiCompanionMinutes += 1;
+            app.island.SetCompanionMinutes(app.settings.chibiCompanionMinutes);
+            int fLvlNow = ds::ChibiEngine::FriendshipLevelFromXp(app.settings.chibiFriendshipXp);
+            int xpPeriodMin = (fLvlNow >= 3) ? 4 : 5; // Lv 3+ perk: faster XP gain!
+            if ((app.settings.chibiCompanionMinutes % xpPeriodMin) == 0) {
+                app.island.AddFriendshipXp(1);
+                app.settings.chibiFriendshipXp += 1;
+                SaveSettings(app.settings);
+                SyncSettingsUi(app);
+            } else if ((app.settings.chibiCompanionMinutes % 5) == 0) {
+                SaveSettings(app.settings);
+            }
+        }
         if (nowMs - lastRateCheckMs >= 1800000ULL) {
             lastRateCheckMs = nowMs;
             int today = CurrentDayStamp();

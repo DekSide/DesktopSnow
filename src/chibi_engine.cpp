@@ -1020,6 +1020,11 @@ int ChibiEngine::LoadedSpriteCount() const {
     return count;
 }
 
+const uint32_t* ChibiEngine::GetSpritePixels(ChibiType type, int* outSize) {
+    if (outSize) *outSize = kSpriteSize;
+    return EnsureChibiSprite(static_cast<int>(type));
+}
+
 void ChibiEngine::ReleaseSharedSprites() {
     for (int i = 0; i < kChibiCount; ++i) {
         delete[] g_chibiSprites[i].premul;

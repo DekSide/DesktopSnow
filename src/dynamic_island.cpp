@@ -751,6 +751,14 @@ void DynamicIsland::SetAudioVisualOptions(bool visualizerOn, bool extEqOn, bool 
     m_forceRedraw = true;
 }
 
+void DynamicIsland::SetCursorHugEnabled(bool enabled) {
+    m_cursorHugEnabled = enabled;
+    if (!m_cursorHugEnabled && m_hugActive) {
+        ReleaseCursorHug();
+    }
+    m_forceRedraw = true;
+}
+
 void DynamicIsland::ShowSpeechBubble(const wchar_t* text, float durationSec) {
     if (!m_chibiSpeechBubbles || !text || !text[0]) return;
     lstrcpynW(m_speechText, text, 64);
@@ -805,38 +813,38 @@ void DynamicIsland::GetEffectiveThemeColors(uint8_t& baseR, uint8_t& baseG, uint
     }
     switch (eff) {
     case IslandTheme::FrostBreeze:
-        baseR = 16; baseG = 28; baseB = 48; accR = 104; accG = 228; accB = 255;
-        altR = 152; altG = 204; altB = 255; rimR = 204; rimG = 242; rimB = 255; break;
+        baseR = 14; baseG = 30; baseB = 56; accR = 108; accG = 232; accB = 255;
+        altR = 164; altG = 212; altB = 255; rimR = 214; rimG = 246; rimB = 255; break;
     case IslandTheme::SakuraGlow:
-        baseR = 38; baseG = 20; baseB = 38; accR = 255; accG = 148; accB = 198;
-        altR = 255; altG = 202; altB = 226; rimR = 255; rimG = 216; rimB = 238; break;
+        baseR = 46; baseG = 18; baseB = 44; accR = 255; accG = 144; accB = 202;
+        altR = 255; altG = 206; altB = 232; rimR = 255; rimG = 222; rimB = 242; break;
     case IslandTheme::EmeraldSun:
-        baseR = 16; baseG = 34; baseB = 30; accR = 82; accG = 234; accB = 156;
-        altR = 255; altG = 214; altB = 84; rimR = 198; rimG = 255; rimB = 224; break;
+        baseR = 14; baseG = 38; baseB = 32; accR = 82; accG = 242; accB = 164;
+        altR = 255; altG = 222; altB = 88; rimR = 206; rimG = 255; rimB = 228; break;
     case IslandTheme::AutumnAmber:
-        baseR = 38; baseG = 22; baseB = 18; accR = 255; accG = 158; accB = 64;
-        altR = 255; altG = 98; altB = 72; rimR = 255; rimG = 218; rimB = 172; break;
+        baseR = 44; baseG = 22; baseB = 15; accR = 255; accG = 164; accB = 64;
+        altR = 255; altG = 106; altB = 72; rimR = 255; rimG = 224; rimB = 178; break;
     case IslandTheme::CyberNeon:
-        baseR = 24; baseG = 14; baseB = 44; accR = 238; accG = 86; accB = 255;
-        altR = 68; altG = 238; altB = 255; rimR = 212; rimG = 182; rimB = 255; break;
+        baseR = 24; baseG = 12; baseB = 48; accR = 242; accG = 92; accB = 255;
+        altR = 72; altG = 242; altB = 255; rimR = 220; rimG = 190; rimB = 255; break;
     case IslandTheme::Obsidian:
-        baseR = 16; baseG = 18; baseB = 22; accR = 188; accG = 200; accB = 218;
-        altR = 120; altG = 134; altB = 158; rimR = 216; rimG = 222; rimB = 232; break;
+        baseR = 15; baseG = 18; baseB = 24; accR = 198; accG = 210; accB = 228;
+        altR = 128; altG = 142; altB = 166; rimR = 224; rimG = 230; rimB = 240; break;
     case IslandTheme::WinterSnowFrame:
-        baseR = 18; baseG = 34; baseB = 62; accR = 156; accG = 236; accB = 255;
-        altR = 230; altG = 248; altB = 255; rimR = 238; rimG = 248; rimB = 255; break;
+        baseR = 16; baseG = 36; baseB = 68; accR = 156; accG = 238; accB = 255;
+        altR = 234; altG = 248; altB = 255; rimR = 244; rimG = 250; rimB = 255; break;
     case IslandTheme::SpringBonsai:
-        baseR = 46; baseG = 26; baseB = 42; accR = 255; accG = 168; accB = 204;
-        altR = 156; altG = 224; altB = 158; rimR = 255; rimG = 218; rimB = 232; break;
+        baseR = 52; baseG = 24; baseB = 44; accR = 255; accG = 172; accB = 208;
+        altR = 162; altG = 232; altB = 164; rimR = 255; rimG = 224; rimB = 236; break;
     case IslandTheme::SummerSunflower:
-        baseR = 26; baseG = 46; baseB = 28; accR = 255; accG = 212; accB = 56;
-        altR = 104; altG = 218; altB = 112; rimR = 255; rimG = 226; rimB = 112; break;
+        baseR = 24; baseG = 50; baseB = 26; accR = 255; accG = 218; accB = 58;
+        altR = 108; altG = 226; altB = 116; rimR = 255; rimG = 232; rimB = 118; break;
     case IslandTheme::AutumnPumpkin:
-        baseR = 42; baseG = 22; baseB = 14; accR = 255; accG = 142; accB = 38;
-        altR = 224; altG = 86; altB = 42; rimR = 255; rimG = 192; rimB = 96; break;
+        baseR = 48; baseG = 22; baseB = 12; accR = 255; accG = 148; accB = 40;
+        altR = 232; altG = 92; altB = 42; rimR = 255; rimG = 202; rimB = 104; break;
     default: // LiquidGlass
-        baseR = 18; baseG = 24; baseB = 38; accR = 85; accG = 224; accB = 255;
-        altR = 165; altG = 120; altB = 255; rimR = 225; rimG = 242; rimB = 255; break;
+        baseR = 16; baseG = 24; baseB = 40; accR = 92; accG = 228; accB = 255;
+        altR = 172; altG = 128; altB = 255; rimR = 228; rimG = 244; rimB = 255; break;
     }
     if (m_nightTintEnabled) {
         SYSTEMTIME stN = {};
@@ -1526,7 +1534,7 @@ void DynamicIsland::NotifyIdleState(float idleSec) {
 }
 
 void DynamicIsland::StartCursorHug() {
-    if (m_hugActive || m_perched || m_retActive || !m_enabled) return;
+    if (!m_cursorHugEnabled || m_hugActive || m_perched || m_retActive || !m_enabled) return;
     if (!EnsurePerchSurface()) return;
     POINT cur = {};
     if (!GetCursorPos(&cur)) return;
@@ -1567,7 +1575,7 @@ void DynamicIsland::UpdateCursorHug(float dt) {
     }
 
     if (!m_hugActive) {
-        if (m_userIdleSec >= 6.0f && m_hugCooldown <= 0.0f &&
+        if (m_cursorHugEnabled && m_userIdleSec >= 6.0f && m_hugCooldown <= 0.0f &&
             !m_perched && !m_retActive && !m_expanded && m_enabled && !m_hiddenFullscreen) {
             StartCursorHug();
         }
@@ -4058,55 +4066,78 @@ void DynamicIsland::FillRoundedGlass(float cx, float cy, float hw, float hh, flo
         };
         float lx = cx - hw, rx = cx + hw, ty = cy - hh, by = cy + hh;
         if (effTex == IslandTheme::WinterSnowFrame) {
-            int bumps = m_expanded ? 14 : 7;
+            int bumps = m_expanded ? 15 : 8;
             for (int i = 0; i < bumps; ++i) {
                 float t = (i + 0.5f) / bumps;
                 float bx = lx + 12.0f * s + t * (hw * 2.0f - 24.0f * s);
-                float br = (4.5f + 2.5f * fabsf(FastSin(i * 2.3f))) * s;
-                paintDisc(bx, ty + 1.5f * s, br, 240, 236, 246, 255);
+                float br = (4.8f + 2.6f * fabsf(FastSin(i * 2.1f))) * s;
+                paintDisc(bx, ty + 3.0f * s, br, 115, 132, 198, 242); // cool ice shadow
+                paintDisc(bx, ty + 1.4f * s, br * 0.96f, 244, 232, 246, 255); // soft snow body
+                paintDisc(bx - br * 0.22f, ty + 0.4f * s, br * 0.52f, 220, 255, 255, 255); // bright crest
             }
+            int icCount = m_expanded ? 3 : 2;
             for (int side = 0; side < 2; ++side) {
-                float ix = side == 0 ? (lx + 18.0f * s) : (rx - 18.0f * s);
-                for (int k = 0; k < 5; ++k) {
-                    paintDisc(ix, ty + (6.0f + k * 2.6f) * s, (2.2f - k * 0.36f) * s, 215, 178, 236, 255);
+                for (int ic = 0; ic < icCount; ++ic) {
+                    float ix = side == 0 ? (lx + (18.0f + ic * 14.0f) * s) : (rx - (18.0f + ic * 14.0f) * s);
+                    float len = (ic == 0 ? 15.0f : (ic == 1 ? 10.0f : 7.0f)) * s;
+                    for (int k = 0; k < 6; ++k) {
+                        float u = k / 5.0f;
+                        float radK = (2.5f * (1.0f - u * 0.82f)) * s;
+                        paintDisc(ix, ty + 5.5f * s + u * len, radK, static_cast<uint8_t>(228 - u * 45), 174, 234, 255);
+                        if (k < 4) paintDisc(ix - 0.5f * s, ty + 5.2f * s + u * len, radK * 0.42f, 220, 255, 255, 255);
+                    }
                 }
             }
         } else if (effTex == IslandTheme::SpringBonsai) {
-            for (int k = 0; k < 8; ++k) {
-                float t = k / 7.0f;
-                paintDisc(lx + (6.0f + t * 28.0f) * s, ty + (8.0f - t * 4.0f) * s, 2.0f * s, 235, 86, 52, 58);
-                paintDisc(rx - (6.0f + t * 28.0f) * s, by - (8.0f - t * 4.0f) * s, 2.0f * s, 235, 86, 52, 58);
+            for (int k = 0; k < 10; ++k) {
+                float t = k / 9.0f;
+                float bw = (2.4f - t * 1.1f) * s;
+                paintDisc(lx + (5.0f + t * 34.0f) * s, ty + (9.0f - t * 5.0f - sinf(t * 3.14f) * 2.5f) * s, bw, 240, 88, 52, 58);
+                paintDisc(rx - (5.0f + t * 34.0f) * s, by - (9.0f - t * 5.0f - sinf(t * 3.14f) * 2.5f) * s, bw, 240, 88, 52, 58);
             }
             float bPts[6][2] = {
-                {lx + 14*s, ty + 5*s}, {lx + 24*s, ty + 9*s}, {lx + 34*s, ty + 4*s},
-                {rx - 14*s, by - 5*s}, {rx - 24*s, by - 9*s}, {rx - 34*s, by - 4*s}
+                {lx + 13*s, ty + 4*s}, {lx + 24*s, ty + 9*s}, {lx + 36*s, ty + 3.5f*s},
+                {rx - 13*s, by - 4*s}, {rx - 24*s, by - 9*s}, {rx - 36*s, by - 3.5f*s}
             };
             for (int i = 0; i < 6; ++i) {
-                paintDisc(bPts[i][0], bPts[i][1], 4.2f * s, 235, 255, 168, 206);
-                paintDisc(bPts[i][0], bPts[i][1], 1.5f * s, 245, 255, 236, 164);
+                float fx = bPts[i][0], fy = bPts[i][1];
+                for (int p = 0; p < 5; ++p) {
+                    float ang = p * 1.2566f + i * 0.4f;
+                    paintDisc(fx + cosf(ang) * 3.2f * s, fy + sinf(ang) * 3.2f * s, 2.5f * s, 238, 255, 178, 214);
+                }
+                paintDisc(fx, fy, 1.9f * s, 245, 255, 128, 178);
+                paintDisc(fx, fy, 1.0f * s, 255, 255, 242, 168);
             }
         } else if (effTex == IslandTheme::SummerSunflower) {
             for (int side = 0; side < 2; ++side) {
-                float fx = side == 0 ? (lx + 16.0f * s) : (rx - 16.0f * s);
-                float fy = by - 5.0f * s;
-                paintDisc(fx + (side == 0 ? 10.0f : -10.0f) * s, fy + 2.0f * s, 5.2f * s, 230, 62, 168, 76);
-                for (int p = 0; p < 8; ++p) {
-                    float a = p * 0.7854f;
-                    paintDisc(fx + cosf(a) * 5.2f * s, fy + sinf(a) * 5.2f * s, 2.6f * s, 245, 255, 212, 42);
+                float fx = side == 0 ? (lx + 17.0f * s) : (rx - 17.0f * s);
+                float fy = by - 5.5f * s;
+                float dir = side == 0 ? 1.0f : -1.0f;
+                paintDisc(fx + dir * 10.5f * s, fy + 2.5f * s, 5.4f * s, 235, 48, 158, 72);
+                paintDisc(fx + dir * 13.0f * s, fy + 1.2f * s, 3.6f * s, 225, 84, 198, 96);
+                for (int p = 0; p < 10; ++p) {
+                    float a = p * 0.6283f;
+                    paintDisc(fx + cosf(a) * 5.6f * s, fy + sinf(a) * 5.6f * s, 2.4f * s, 245, 255, 186, 36);
+                    paintDisc(fx + cosf(a + 0.31f) * 4.8f * s, fy + sinf(a + 0.31f) * 4.8f * s, 2.0f * s, 250, 255, 228, 66);
                 }
-                paintDisc(fx, fy, 3.3f * s, 255, 108, 62, 26);
+                paintDisc(fx, fy, 3.5f * s, 255, 88, 48, 20);
+                paintDisc(fx - 1.0f * s, fy - 0.8f * s, 1.1f * s, 210, 148, 92, 42);
             }
         } else if (effTex == IslandTheme::AutumnPumpkin) {
             for (int side = 0; side < 2; ++side) {
-                float pxC = side == 0 ? (lx + 17.0f * s) : (rx - 17.0f * s);
-                float pyC = by - 5.5f * s;
-                paintDisc(pxC - 2.8f * s, pyC, 4.6f * s, 245, 238, 118, 28);
-                paintDisc(pxC + 2.8f * s, pyC, 4.6f * s, 245, 238, 118, 28);
-                paintDisc(pxC, pyC, 4.8f * s, 250, 255, 146, 38);
-                paintDisc(pxC, pyC - 5.2f * s, 1.5f * s, 245, 86, 128, 48);
-                paintDisc(pxC - 2.0f * s, pyC - 0.8f * s, 1.1f * s, 255, 255, 238, 112);
-                paintDisc(pxC + 2.0f * s, pyC - 0.8f * s, 1.1f * s, 255, 255, 238, 112);
-                paintDisc(pxC + (side == 0 ? 11.0f : -11.0f) * s, pyC + 1.5f * s, 3.2f * s, 225, 214, 72, 34);
+                float pxC = side == 0 ? (lx + 18.0f * s) : (rx - 18.0f * s);
+                float pyC = by - 6.0f * s;
+                float dir = side == 0 ? 1.0f : -1.0f;
+                paintDisc(pxC, pyC, 11.5f * s, 44, 255, 168, 52); // warm lantern aura
+                paintDisc(pxC + dir * 12.0f * s, pyC + 2.0f * s, 3.8f * s, 228, 208, 68, 36);
+                paintDisc(pxC - 3.2f * s, pyC, 4.8f * s, 248, 232, 108, 22);
+                paintDisc(pxC + 3.2f * s, pyC, 4.8f * s, 248, 232, 108, 22);
+                paintDisc(pxC, pyC, 5.0f * s, 252, 255, 148, 36);
+                paintDisc(pxC - 0.6f * s, pyC - 1.5f * s, 2.6f * s, 95, 255, 206, 98);
+                paintDisc(pxC, pyC - 5.6f * s, 1.7f * s, 248, 78, 128, 46);
+                paintDisc(pxC - 2.0f * s, pyC - 0.7f * s, 1.15f * s, 255, 246, 134, 48);
+                paintDisc(pxC + 2.0f * s, pyC - 0.7f * s, 1.15f * s, 255, 246, 134, 48);
+                paintDisc(pxC, pyC + 2.0f * s, 1.3f * s, 255, 242, 120, 48);
             }
         }
     }
@@ -4119,20 +4150,28 @@ void DynamicIsland::FillInnerTile(float x0, float y0, float x1, float y1, float 
     int iy1 = ClampInt(static_cast<int>(ceilf(y1)), 0, m_canvasH);
     float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
     float hw = (x1 - x0) * 0.5f, hh = (y1 - y0) * 0.5f;
-    float rimW = 1.1f * m_dpiScale;
+    float rimW = 1.15f * m_dpiScale;
     bool hasFastCore = (hw > rad + 2.0f && hh > rimW + 2.0f);
     int coreX0 = hasFastCore ? ClampInt(static_cast<int>(ceilf(cx - (hw - rad) + 0.5f)), ix0, ix1) : ix1;
     int coreX1 = hasFastCore ? ClampInt(static_cast<int>(floorf(cx + (hw - rad) - 0.5f)), ix0, ix1) : ix0;
-    uint32_t bgPremul = PackPremulARGB(bgAlpha, 255, 255, 255);
     uint8_t tbR, tbG, tbB, taR, taG, taB, tlR, tlG, tlB, trR, trG, trB;
     GetEffectiveThemeColors(tbR, tbG, tbB, taR, taG, taB, tlR, tlG, tlB, trR, trG, trB);
+    float invH = (hh > 0.5f) ? 1.0f / (hh * 2.0f) : 0.0f;
 
     for (int y = iy0; y < iy1; ++y) {
         float py = (y + 0.5f) - cy;
+        float ny = ClampFloat((y + 0.5f - y0) * invH, 0.0f, 1.0f); // 0=top, 1=bottom
+        // Sculpted top-lit glass sheen inside every inner tile/tab/button
+        uint8_t rowBgA = static_cast<uint8_t>(ClampFloat(bgAlpha * (1.28f - ny * 0.48f), 0.0f, 255.0f));
+        uint8_t fillR = highlight ? static_cast<uint8_t>(ClampInt((255 + taR * 2) / 3, 0, 255)) : 244;
+        uint8_t fillG = highlight ? static_cast<uint8_t>(ClampInt((255 + taG * 2) / 3, 0, 255)) : 249;
+        uint8_t fillB = highlight ? static_cast<uint8_t>(ClampInt((255 + taB * 2) / 3, 0, 255)) : 255;
+        uint32_t rowPremul = PackPremulARGB(rowBgA, fillR, fillG, fillB);
+
         uint32_t* row = m_pixels + static_cast<size_t>(y) * m_canvasW;
         bool coreY = hasFastCore && (fabsf(py) < hh - rimW - 0.6f) && (coreX1 > coreX0);
-        if (coreY && bgAlpha > 0) {
-            for (int x = coreX0; x < coreX1; ++x) row[x] = BlendSrcOver(row[x], bgPremul);
+        if (coreY && rowBgA > 0) {
+            for (int x = coreX0; x < coreX1; ++x) row[x] = BlendSrcOver(row[x], rowPremul);
         }
         for (int x = ix0; x < ix1; ++x) {
             if (coreY && x >= coreX0 && x < coreX1) continue;
@@ -4140,12 +4179,12 @@ void DynamicIsland::FillInnerTile(float x0, float y0, float x1, float y1, float 
             if (d > 0.5f) continue;
             float cov = ClampFloat(0.5f - d, 0.0f, 1.0f);
             if (d > -rimW) {
-                float rimA = (highlight ? 132.0f : (py < 0.0f ? 68.0f : 28.0f)) * cov;
+                float rimA = (highlight ? (175.0f - ny * 60.0f) : (py < 0.0f ? 88.0f : 26.0f)) * cov;
                 row[x] = BlendSrcOver(row[x], PackPremulARGB(static_cast<uint8_t>(rimA),
                                                              highlight ? taR : trR, highlight ? taG : trG, highlight ? taB : trB));
-            } else if (bgAlpha > 0) {
-                uint8_t pa = static_cast<uint8_t>(bgAlpha * cov);
-                if (pa > 0) row[x] = BlendSrcOver(row[x], PackPremulARGB(pa, 255, 255, 255));
+            } else if (rowBgA > 0) {
+                uint8_t pa = static_cast<uint8_t>(rowBgA * cov);
+                if (pa > 0) row[x] = BlendSrcOver(row[x], PackPremulARGB(pa, fillR, fillG, fillB));
             }
         }
     }
@@ -4619,6 +4658,12 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                           static_cast<uint8_t>(24.0f * (uiAlpha / 255.0f)));
             DrawTextStr(2, leftX + pad + 10.0f * s, btY + 5.0f * s,
                         L"\u0411\u0435\u0441\u043f\u0440\u043e\u0432\u043e\u0434\u043d\u044b\u0435 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u0430", 180, 206, 232, uiAlpha);
+            {
+                int fl = ChibiEngine::FriendshipLevelFromXp(m_friendshipXp);
+                wchar_t frBuf[32] = {};
+                swprintf_s(frBuf, L"\u2605 \u0423\u0440.%d", fl);
+                DrawTextStr(2, leftX + pad + 168.0f * s, btY + 5.0f * s, frBuf, 255, 218, 118, uiAlpha);
+            }
             if (m_showUptimeCurrency) {
                 uint64_t upMin = GetTickCount64() / 60000ULL;
                 wchar_t upBuf[64] = {};
@@ -4701,75 +4746,101 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
             DrawTextStr(1, actX + (btnSz - aw) * 0.5f, slotY + 11.5f * s, L"\u21EA", taR, taG, taB, uiAlpha);
             AddHit(actX, slotY, actX + btnSz, slotY + btnSz, HIT_PIN_APP_ACTIVE);
         } else if (m_activeTab == IslandTab::Music && contentW > 60.0f && contentH > 40.0f) {
-            // === TAB 2: MUSIC PLAYER + ALBUM ART + KARAOKE LYRICS ===
-            float covSz = 58.0f * s;
+            // === TAB 2: STUDIO MUSIC PLAYER + ADAPTIVE COVER GLOW + KARAOKE / 16EQ ===
+            float covSz = 62.0f * s;
             float covX = leftX + pad;
-            float covY = contentTop + 2.0f * s;
+            float covY = contentTop + 1.0f * s;
+
+            uint8_t c0R = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAccRGB[0] : taR;
+            uint8_t c0G = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAccRGB[1] : taG;
+            uint8_t c0B = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAccRGB[2] : taB;
+            uint8_t c1R = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAltRGB[0] : tlR;
+            uint8_t c1G = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAltRGB[1] : tlG;
+            uint8_t c1B = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAltRGB[2] : tlB;
+
+            // Soft adaptive ambient halo behind album cover / vinyl!
+            FillAACircle(covX + covSz * 0.5f, covY + covSz * 0.5f, covSz * (0.58f + audio.bass * 0.08f),
+                         static_cast<uint8_t>(uiAlpha * (m_isPlaying ? 0.24f : 0.11f)), c0R, c0G, c0B);
+            FillAACircle(covX + covSz * 0.5f, covY + covSz * 0.5f, covSz * 0.50f,
+                         static_cast<uint8_t>(uiAlpha * 0.18f), c1R, c1G, c1B);
 
             if (m_vinylMode) {
                 DrawVinylCover(m_hasCover ? m_coverPixels : nullptr, covX + covSz * 0.5f, covY + covSz * 0.5f,
-                               covSz * 0.5f, m_vinylAngle, uiAlpha);
+                               covSz * 0.49f, m_vinylAngle, uiAlpha);
             } else if (m_hasCover) {
-                DrawRoundedCover(m_coverPixels, covX, covY, covSz, 11.0f * s, uiAlpha);
+                DrawRoundedCover(m_coverPixels, covX, covY, covSz, 13.0f * s, uiAlpha);
+                FillInnerTile(covX, covY, covX + covSz, covY + covSz, 13.0f * s, 0, true);
             } else {
-                FillInnerTile(covX, covY, covX + covSz, covY + covSz, 11.0f * s, 32, true);
-                DrawTextStr(0, covX + 20.0f * s, covY + 14.0f * s, L"\u266B", 160, 230, 255, uiAlpha);
+                FillInnerTile(covX, covY, covX + covSz, covY + covSz, 13.0f * s, 34, true);
+                DrawTextStr(0, covX + 22.0f * s, covY + 15.0f * s, L"\u266B", c0R, c0G, c0B, uiAlpha);
             }
             AddHit(covX, covY, covX + covSz, covY + covSz, HIT_MEDIA_COVER);
 
             float infoX = covX + covSz + 12.0f * s;
-            float eqW = 66.0f * s;
+            float eqW = 68.0f * s;
             float eqX0 = rightX - pad - eqW;
-            int infoMaxW = static_cast<int>((eqX0 - 6.0f * s) - infoX);
+            int infoMaxW = static_cast<int>((eqX0 - 8.0f * s) - infoX);
             if (m_hasMedia) {
-                DrawTextStr(1, infoX, covY + 2.0f * s, m_trackTitle[0] ? m_trackTitle : L"\u0411\u0435\u0437 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u044f", 255, 255, 255, uiAlpha, infoMaxW);
-                DrawTextStr(2, infoX, covY + 20.0f * s, m_trackArtist[0] ? m_trackArtist : L"\u041d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u044b\u0439 \u0438\u0441\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u044c", 185, 212, 240, uiAlpha, infoMaxW);
+                DrawTextStr(1, infoX, covY + 1.0f * s, m_trackTitle[0] ? m_trackTitle : L"\u0411\u0435\u0437 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u044f", 252, 254, 255, uiAlpha, infoMaxW);
+                DrawTextStr(2, infoX, covY + 19.5f * s, m_trackArtist[0] ? m_trackArtist : L"\u041d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u044b\u0439 \u0438\u0441\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u044c", 184, 208, 238, uiAlpha, infoMaxW);
             } else {
-                DrawTextStr(1, infoX, covY + 6.0f * s, L"\u041c\u0443\u0437\u044b\u043a\u0430 \u043d\u0435 \u0438\u0433\u0440\u0430\u0435\u0442", 220, 235, 252, uiAlpha, infoMaxW);
-                DrawTextStr(2, infoX, covY + 24.0f * s, L"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0442\u0440\u0435\u043a \u0432 \u043f\u043b\u0435\u0435\u0440\u0435", 160, 185, 215, uiAlpha, infoMaxW);
+                DrawTextStr(1, infoX, covY + 5.0f * s, L"\u041c\u0443\u0437\u044b\u043a\u0430 \u043d\u0435 \u0438\u0433\u0440\u0430\u0435\u0442", 224, 238, 255, uiAlpha, infoMaxW);
+                DrawTextStr(2, infoX, covY + 23.0f * s, L"\u0412\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0442\u0440\u0435\u043a \u0432 \u043f\u043b\u0435\u0435\u0440\u0435", 158, 184, 214, uiAlpha, infoMaxW);
             }
 
             // Live 8-band WASAPI Spectrum Visualizer mini-card
-            float eqH = 32.0f * s;
-            FillInnerTile(eqX0, covY, rightX - pad, covY + eqH, 8.0f * s,
-                          static_cast<uint8_t>(24.0f * (uiAlpha / 255.0f)));
+            float eqH = 33.0f * s;
+            FillInnerTile(eqX0, covY, rightX - pad, covY + eqH, 9.0f * s,
+                          static_cast<uint8_t>(26.0f * (uiAlpha / 255.0f)));
             for (int bi = 0; bi < 8; ++bi) {
                 float lvl = ClampFloat(m_eqSmooth[bi], 0.08f, 1.0f);
-                float bx = eqX0 + (7.0f + bi * 7.4f) * s;
+                float bx = eqX0 + (7.5f + bi * 7.5f) * s;
                 float barMaxH = 22.0f * s;
                 float barH = barMaxH * lvl;
-                float botY = covY + eqH - 5.0f * s;
+                float botY = covY + eqH - 5.5f * s;
                 float t = static_cast<float>(bi) / 7.0f;
-                uint8_t c0R = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAccRGB[0] : 85;
-                uint8_t c0G = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAccRGB[1] : 224;
-                uint8_t c0B = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAccRGB[2] : 255;
-                uint8_t c1R = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAltRGB[0] : 180;
-                uint8_t c1G = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAltRGB[1] : 120;
-                uint8_t c1B = (m_adaptiveCoverGlass && m_hasCover) ? m_coverAltRGB[2] : 255;
                 uint8_t br = static_cast<uint8_t>(c0R + (c1R - c0R) * t);
                 uint8_t bg = static_cast<uint8_t>(c0G + (c1G - c0G) * t);
                 uint8_t bb = static_cast<uint8_t>(c0B + (c1B - c0B) * t);
-                DrawAACapsule(bx, botY - barH, bx, botY, 1.85f * s,
-                              static_cast<uint8_t>(uiAlpha * (audio.active ? 0.95f : 0.45f)), br, bg, bb);
+                DrawAACapsule(bx, botY - barH, bx, botY, 1.95f * s,
+                              static_cast<uint8_t>(uiAlpha * (audio.active ? 0.96f : 0.40f)), br, bg, bb);
             }
 
-            // Transport controls: [ Prev ] [ Play/Pause ] [ Next ] + Tactile Volume Roller!
-            float btnW = 32.0f * s, btnH = 22.0f * s, btnGap = 6.0f * s;
-            float btnY = covY + 37.0f * s;
-            const wchar_t* ctrlSym[3] = { L"\u23EE", m_isPlaying ? L"\u23F8" : L"\u25B6", L"\u23ED" };
-            const int ctrlHits[3] = { HIT_MEDIA_PREV, HIT_MEDIA_PLAYPAUSE, HIT_MEDIA_NEXT };
-            for (int c = 0; c < 3; ++c) {
-                float bx0 = infoX + c * (btnW + btnGap);
-                FillInnerTile(bx0, btnY, bx0 + btnW, btnY + btnH, 8.0f * s,
-                              static_cast<uint8_t>((c == 1 ? 58.0f : 28.0f) * (uiAlpha / 255.0f)), c == 1);
-                int sw = MeasureTextWidth(2, ctrlSym[c]);
-                DrawTextStr(2, bx0 + (btnW - sw) * 0.5f, btnY + 3.5f * s, ctrlSym[c], 255, 255, 255, uiAlpha);
-                AddHit(bx0, btnY, bx0 + btnW, btnY + btnH, ctrlHits[c]);
+            // Elevated Transport Controls: [Prev] (Play/Pause) [Next] + Tactile Volume Roller!
+            float btnW = 28.0f * s, playW = 34.0f * s, btnH = 24.0f * s, btnGap = 5.0f * s;
+            float btnY = covY + 38.0f * s;
+            {
+                // Prev
+                float bx0 = infoX;
+                FillInnerTile(bx0, btnY, bx0 + btnW, btnY + btnH, 9.0f * s,
+                              static_cast<uint8_t>(26.0f * (uiAlpha / 255.0f)));
+                int sw = MeasureTextWidth(2, L"\u23EE");
+                DrawTextStr(2, bx0 + (btnW - sw) * 0.5f, btnY + 4.5f * s, L"\u23EE", 240, 248, 255, uiAlpha);
+                AddHit(bx0, btnY, bx0 + btnW, btnY + btnH, HIT_MEDIA_PREV);
+
+                // Luminous Play / Pause centerpiece
+                float px0 = bx0 + btnW + btnGap;
+                FillAACircle(px0 + playW * 0.5f, btnY + btnH * 0.5f, 15.5f * s,
+                             static_cast<uint8_t>(uiAlpha * (m_isPlaying ? 0.30f : 0.16f)), c0R, c0G, c0B);
+                FillInnerTile(px0, btnY - 1.0f * s, px0 + playW, btnY + btnH + 1.0f * s, 12.0f * s,
+                              static_cast<uint8_t>(74.0f * (uiAlpha / 255.0f)), true);
+                const wchar_t* pp = m_isPlaying ? L"\u23F8" : L"\u25B6";
+                int pw = MeasureTextWidth(2, pp);
+                DrawTextStr(2, px0 + (playW - pw) * 0.5f, btnY + 4.5f * s, pp, 255, 255, 255, uiAlpha);
+                AddHit(px0, btnY - 1.0f * s, px0 + playW, btnY + btnH + 1.0f * s, HIT_MEDIA_PLAYPAUSE);
+
+                // Next
+                float nx0 = px0 + playW + btnGap;
+                FillInnerTile(nx0, btnY, nx0 + btnW, btnY + btnH, 9.0f * s,
+                              static_cast<uint8_t>(26.0f * (uiAlpha / 255.0f)));
+                int nw = MeasureTextWidth(2, L"\u23ED");
+                DrawTextStr(2, nx0 + (btnW - nw) * 0.5f, btnY + 4.5f * s, L"\u23ED", 240, 248, 255, uiAlpha);
+                AddHit(nx0, btnY, nx0 + btnW, btnY + btnH, HIT_MEDIA_NEXT);
             }
 
             // Volume Mute + Rolling Knurled Volume Wheel ("роллер")
             float muteW = 24.0f * s;
-            float muteX0 = infoX + 3.0f * (btnW + btnGap) + 6.0f * s;
+            float muteX0 = infoX + btnW * 2.0f + playW + btnGap * 2.0f + 8.0f * s;
             bool muted = audio.muted || audio.volume01 <= 0.005f;
             FillInnerTile(muteX0, btnY, muteX0 + muteW, btnY + btnH, 8.0f * s,
                           static_cast<uint8_t>((muted ? 54.0f : 26.0f) * (uiAlpha / 255.0f)), muted);
@@ -4851,7 +4922,12 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
             }
 
             float pct = (m_durMs > 0) ? (static_cast<float>(livePosMs) * 100.0f / static_cast<float>(m_durMs)) : 0.0f;
-            FillProgressBar(barX0, barY0 + 1.0f * s, barX1, barY0 + 6.0f * s, pct, 85, 224, 255, 225, 110, 255);
+            FillProgressBar(barX0, barY0 + 1.0f * s, barX1, barY0 + 6.0f * s, pct, c0R, c0G, c0B, c1R, c1G, c1B);
+            if (m_durMs > 0) {
+                float skX = barX0 + (barX1 - barX0) * ClampFloat(pct * 0.01f, 0.0f, 1.0f);
+                FillAACircle(skX, barY0 + 3.5f * s, 6.2f * s, static_cast<uint8_t>(uiAlpha * 0.28f), c0R, c0G, c0B);
+                FillAACircle(skX, barY0 + 3.5f * s, 3.6f * s, uiAlpha, 255, 255, 255);
+            }
             m_seekHitRect = { static_cast<LONG>(barX0), static_cast<LONG>(barY0 - 5.0f * s),
                               static_cast<LONG>(barX1), static_cast<LONG>(barY0 + 12.0f * s) };
             AddHit(barX0, barY0 - 5.0f * s, barX1, barY0 + 12.0f * s, HIT_MEDIA_SEEK);
@@ -4860,13 +4936,19 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
             float lyrTop = barY0 + 14.0f * s;
             float lyrBot = topY + m_curH - pad;
             if (lyrBot > lyrTop + 28.0f * s) {
-                FillInnerTile(leftX + pad, lyrTop, rightX - pad, lyrBot, 11.0f * s,
-                              static_cast<uint8_t>(22.0f * (uiAlpha / 255.0f)));
+                FillInnerTile(leftX + pad, lyrTop, rightX - pad, lyrBot, 12.0f * s,
+                              static_cast<uint8_t>(24.0f * (uiAlpha / 255.0f)));
 
                 float fxBtnY = lyrTop + 4.0f * s, fxBtnH = 17.0f * s;
                 float eqBtnX = rightX - pad - 44.0f * s;
                 float vzBtnX = eqBtnX - 38.0f * s;
-                FillInnerTile(vzBtnX, fxBtnY, vzBtnX + 35.0f * s, fxBtnY + fxBtnH, 5.0f * s,
+                float vnBtnX = vzBtnX - 46.0f * s;
+                FillInnerTile(vnBtnX, fxBtnY, vnBtnX + 43.0f * s, fxBtnY + fxBtnH, 5.5f * s,
+                              static_cast<uint8_t>((m_vinylMode ? 60.0f : 18.0f) * (uiAlpha / 255.0f)), m_vinylMode);
+                DrawTextStr(2, vnBtnX + 5.5f * s, fxBtnY + 1.5f * s, L"\u0412\u0438\u043d\u0438\u043b", m_vinylMode ? 255 : 170, m_vinylMode ? 228 : 196, m_vinylMode ? 156 : 220, uiAlpha);
+                AddHit(vnBtnX, fxBtnY, vnBtnX + 43.0f * s, fxBtnY + fxBtnH, HIT_MEDIA_COVER);
+
+                FillInnerTile(vzBtnX, fxBtnY, vzBtnX + 35.0f * s, fxBtnY + fxBtnH, 5.5f * s,
                               static_cast<uint8_t>((m_musicVisualizerEnabled ? 60.0f : 18.0f) * (uiAlpha / 255.0f)), m_musicVisualizerEnabled);
                 DrawTextStr(2, vzBtnX + 8.0f * s, fxBtnY + 1.5f * s, L"Viz", m_musicVisualizerEnabled ? 140 : 170, 232, 255, uiAlpha);
                 AddHit(vzBtnX, fxBtnY, vzBtnX + 35.0f * s, fxBtnY + fxBtnH, HIT_MEDIA_VIZ_TOGGLE);
@@ -5133,27 +5215,41 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                     DrawTextStr(1, leftX + pad + 14.0f * s, bodyTop + 18.0f * s, stMsg, 200, 220, 245, uiAlpha);
                 }
 
-                // 7-day forecast columns
+                // 7-day forecast columns with mini thermal range bars
                 float weekTop = bodyTop + curCardH + 8.0f * s;
                 if (m_weather.dayCount > 0 && bodyBot > weekTop + 30.0f * s) {
                     int nDays = m_weather.dayCount;
                     float gap = 5.0f * s;
                     float colW = (contentW - gap * (nDays - 1)) / nDays;
+                    float wMin = 999.0f, wMax = -999.0f;
+                    for (int d = 0; d < nDays; ++d) {
+                        if (m_weather.days[d].minC < wMin) wMin = m_weather.days[d].minC;
+                        if (m_weather.days[d].maxC > wMax) wMax = m_weather.days[d].maxC;
+                    }
+                    float span = (wMax - wMin > 1.0f) ? (wMax - wMin) : 1.0f;
                     for (int d = 0; d < nDays; ++d) {
                         float dx0 = leftX + pad + d * (colW + gap);
-                        FillInnerTile(dx0, weekTop, dx0 + colW, bodyBot, 9.0f * s,
-                                      static_cast<uint8_t>((d == 0 ? 40.0f : 22.0f) * (uiAlpha / 255.0f)));
+                        FillInnerTile(dx0, weekTop, dx0 + colW, bodyBot, 10.0f * s,
+                                      static_cast<uint8_t>((d == 0 ? 44.0f : 22.0f) * (uiAlpha / 255.0f)), d == 0);
                         int ww = MeasureTextWidth(2, m_weather.days[d].weekday);
-                        DrawTextStr(2, dx0 + (colW - ww) * 0.5f, weekTop + 4.0f * s, m_weather.days[d].weekday, 195, 218, 244, uiAlpha);
-                        DrawWeatherIcon(m_weather.days[d].weatherCode, dx0 + colW * 0.5f, weekTop + 32.0f * s, 20.0f * s, uiAlpha);
+                        DrawTextStr(2, dx0 + (colW - ww) * 0.5f, weekTop + 4.0f * s, m_weather.days[d].weekday, d == 0 ? 255 : 196, d == 0 ? 255 : 218, 250, uiAlpha);
+                        DrawWeatherIcon(m_weather.days[d].weatherCode, dx0 + colW * 0.5f, weekTop + 29.0f * s, 19.0f * s, uiAlpha);
+
+                        float rbY = bodyBot - 33.0f * s;
+                        float rbX0 = dx0 + 7.0f * s, rbX1 = dx0 + colW - 7.0f * s;
+                        float loF = ClampFloat((m_weather.days[d].minC - wMin) / span, 0.0f, 1.0f);
+                        float hiF = ClampFloat((m_weather.days[d].maxC - wMin) / span, loF + 0.15f, 1.0f);
+                        DrawAACapsule(rbX0, rbY, rbX1, rbY, 1.5f * s, static_cast<uint8_t>(uiAlpha * 0.18f), 200, 220, 245);
+                        DrawAACapsule(rbX0 + (rbX1 - rbX0) * loF, rbY, rbX0 + (rbX1 - rbX0) * hiF, rbY, 1.7f * s,
+                                      static_cast<uint8_t>(uiAlpha * 0.90f), 110, 214, 255);
 
                         wchar_t hiStr[12] = {}, loStr[12] = {};
                         swprintf_s(hiStr, L"%.0f\u00B0", m_weather.days[d].maxC);
                         swprintf_s(loStr, L"%.0f\u00B0", m_weather.days[d].minC);
                         int hw2 = MeasureTextWidth(2, hiStr);
                         int lw2 = MeasureTextWidth(2, loStr);
-                        DrawTextStr(2, dx0 + (colW - hw2) * 0.5f, bodyBot - 29.0f * s, hiStr, 255, 255, 255, uiAlpha);
-                        DrawTextStr(2, dx0 + (colW - lw2) * 0.5f, bodyBot - 16.0f * s, loStr, 155, 185, 218, uiAlpha);
+                        DrawTextStr(2, dx0 + (colW - hw2) * 0.5f, bodyBot - 27.0f * s, hiStr, 255, 255, 255, uiAlpha);
+                        DrawTextStr(2, dx0 + (colW - lw2) * 0.5f, bodyBot - 15.0f * s, loStr, 155, 185, 218, uiAlpha);
                     }
                 }
             }

@@ -34,6 +34,7 @@ enum class SettingsAction : int {
     ToggleHolidays,
     SetChibi,
     RandomChibi,
+    ToggleCursorHug,
     TogglePerch,
     TriggerGuest,
     ToggleT9,
@@ -78,11 +79,30 @@ private:
     LRESULT HandleMsg(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     void Paint(HDC hdc);
     void AddHit(int x0, int y0, int x1, int y1, SettingsAction act, int val = 0, int tabSw = -1);
-    void DrawPill(HDC hdc, int x0, int y0, int x1, int y1, const wchar_t* label,
-                  bool active, bool hovered, int rad, COLORREF accent, bool isAccentText = false);
-    void DrawToggleRow(HDC hdc, int x, int y, int w, const wchar_t* title, const wchar_t* desc,
-                       bool on, SettingsAction act, int idx);
-    void DrawStylePreview(HDC hdc, int x0, int y0, int x1, int y1, IslandTheme th, bool active, bool hovered);
+
+    // Anti-aliased software 32-bit ARGB canvas helpers
+    void EnsureCanvas(int w, int h);
+    void ReleaseCanvas();
+    void FillRectGrad(int x0, int y0, int x1, int y1, uint32_t colTop, uint32_t colBot);
+    void DrawRadialGlow(float cx, float cy, float rx, float ry, uint8_t r, uint8_t g, uint8_t b, uint8_t maxA);
+    void FillRRect(float x0, float y0, float x1, float y1, float rad,
+                   uint32_t fillTop, uint32_t fillBot,
+                   uint32_t borderTop, uint32_t borderBot, float borderW = 1.0f);
+    void DrawAAEl(float cx, float cy, float rx, float ry, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void DrawAALine(float x0, float y0, float x1, float y1, float halfW, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void DrawChibiSprite(ChibiType type, float cx, float cy, float size, uint8_t alpha = 255);
+    void DrawNavIcon(int idx, float cx, float cy, float sz, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void DrawSeasonEmblem(int seasonIdx, float cx, float cy, float sz, uint8_t a);
+    void DrawThemePillArt(float x0, float y0, float x1, float y1, IslandTheme th, uint8_t opacityPct = 60, bool showPreviewClock = false);
+
+    // High-level crafted controls
+    void DrawControlPill(HDC hdc, int x0, int y0, int x1, int y1, const wchar_t* label,
+                         bool active, bool hovered, float rad, uint8_t acR, uint8_t acG, uint8_t acB, bool tintLabel = false);
+    void DrawToggleCard(HDC hdc, int x, int y, int w, const wchar_t* title, const wchar_t* desc,
+                        bool on, SettingsAction act, int idx, uint8_t acR, uint8_t acG, uint8_t acB);
+    void DrawStyleSwatch(HDC hdc, int x0, int y0, int x1, int y1, IslandTheme th, bool active, bool hovered, uint8_t acR, uint8_t acG, uint8_t acB);
+    void DrawLiveIslandStage(HDC hdc, int x0, int y0, int x1, int y1);
+    void DrawTextFit(HDC hdc, HFONT f, const wchar_t* text, int x0, int y0, int x1, int y1, COLORREF col, UINT flags);
 
     HWND m_hwnd = nullptr;
     HINSTANCE m_hInst = nullptr;
@@ -94,8 +114,15 @@ private:
     int m_tab = 0; // 0=Осадки, 1=Остров, 2=Персонажи, 3=Т9, 4=Система
     int m_hoverIdx = -1;
     int m_hitCount = 0;
-    HitItem m_hits[72] = {};
+    HitItem m_hits[76] = {};
     wchar_t m_updateStatus[96] = L"";
+
+    HDC m_cvHdc = nullptr;
+    HBITMAP m_cvBmp = nullptr;
+    HBITMAP m_cvOldBmp = nullptr;
+    uint32_t* m_cvPx = nullptr;
+    int m_cvW = 0;
+    int m_cvH = 0;
 
     HFONT m_fTitle = nullptr;
     HFONT m_fSub = nullptr;
@@ -103,6 +130,7 @@ private:
     HFONT m_fSec = nullptr;
     HFONT m_fBtn = nullptr;
     HFONT m_fSmall = nullptr;
+    HFONT m_fClock = nullptr;
 
     SettingsActionCb m_cb = nullptr;
     void* m_cbCtx = nullptr;
