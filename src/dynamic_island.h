@@ -7,6 +7,7 @@
 #include "chibi_engine.h"
 #include "t9_engine.h"
 #include "device_battery.h"
+#include "audio_eq.h"
 
 namespace ds {
 
@@ -151,6 +152,10 @@ public:
     float StopwatchSec() const { return m_stopwatchSec; }
 
     ChibiEngine& Chibi() { return m_chibiEngine; }
+    AudioEqEngine& EqEngine() { return m_eqEngine; }
+    void NotifyIdleState(float idleSec);
+    bool IsCursorHugging() const { return m_hugActive; }
+    bool TestCursorHugCycle();
 
     void Update(float dt, const AudioTelemetry& audio, const HardwareTelemetry& hw,
                 MediaSessionMonitor& media, WeatherService& weather,
@@ -209,6 +214,9 @@ private:
         HIT_MEDIA_SEEK,
         HIT_MEDIA_VIZ_TOGGLE,
         HIT_MEDIA_EQ_TOGGLE,
+        HIT_MEDIA_EQ_PRESET_0,
+        HIT_MEDIA_EQ_PRESET_4 = HIT_MEDIA_EQ_PRESET_0 + 4,
+        HIT_MEDIA_EQ_STATUS,
         HIT_WEATHER_SEARCH_BOX,
         HIT_WEATHER_REFRESH,
         HIT_WEATHER_LIVE_TOGGLE,
@@ -481,6 +489,26 @@ private:
     int m_focusTodayMinutes = 0;
     float m_eq16Smooth[16] = {};
     float m_eq16Peak[16] = {};
+    AudioEqEngine m_eqEngine;
+    RECT m_eqAreaRect = {};
+    bool m_eqDragging = false;
+    int m_eqActiveBand = -1;
+    void UpdateEqBandFromPoint(POINT pt);
+
+    // Cursor-hug idle behavior (>6s idle -> chibi leaps onto cursor & hugs; shake to release!)
+    float m_userIdleSec = 0.0f;
+    bool m_hugActive = false;
+    float m_hugPhase = 0.0f;
+    float m_hugLeapT = 1.0f;
+    float m_hugLeapStartX = 0.0f, m_hugLeapStartY = 0.0f;
+    float m_hugCooldown = 0.0f;
+    POINT m_hugPrevCursor = {};
+    bool m_hugHasPrevCursor = false;
+    float m_hugLastVelX = 0.0f;
+    float m_hugShakeScore = 0.0f;
+    void StartCursorHug();
+    void UpdateCursorHug(float dt);
+    void ReleaseCursorHug();
     WORD m_lastLangId = 0;
     bool m_lastCaps = false;
     float m_indBadgeTimer = 0.0f;

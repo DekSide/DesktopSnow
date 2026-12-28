@@ -35,7 +35,7 @@ if errorlevel 1 exit /b 1
 
 cl /nologo /std:c++17 /utf-8 /O2 /Os /GL /MT /EHsc- /GR- /W4 /WX- /DUNICODE /D_UNICODE /DNDEBUG ^
     src\main.cpp src\window_tracker.cpp src\snow_sim.cpp src\renderer.cpp ^
-    src\audio_monitor.cpp src\hw_monitor.cpp src\net_json.cpp ^
+    src\audio_monitor.cpp src\audio_eq.cpp src\hw_monitor.cpp src\net_json.cpp ^
     src\media_session.cpp src\weather_service.cpp src\t9_engine.cpp src\global_t9.cpp src\device_battery.cpp ^
     src\settings_wnd.cpp src\chibi_engine.cpp src\dynamic_island.cpp build\app.res ^
     /Fe:build\DesktopSnow.exe /Fo:build\ ^

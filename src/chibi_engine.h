@@ -52,6 +52,13 @@ public:
               float scale, uint8_t alpha, float lookX, float lookY, float audioBass,
               bool perchedLegs = false, float walkPhase = 0.0f, float walkDir = 0.0f) const;
 
+    void DrawHugging(const ChibiCanvas& canvas, ChibiType type, float cx, float cy,
+                     float scale, uint8_t alpha, float phase) const;
+
+    int PreloadAllSprites() const;
+    int LoadedSpriteCount() const;
+    static void ReleaseSharedSprites();
+
     void DrawDuo(const ChibiCanvas& canvas, ChibiType host, ChibiType guest,
                  float hostX, float guestX, float cy, float scale, uint8_t alpha,
                  float lookX, float lookY, float audioBass, bool perchedLegs = false) const;
@@ -106,6 +113,8 @@ private:
     void DrawHands(const ChibiCanvas& c, ChibiType type, float cx, float by, float s, uint8_t alpha, float beat, float walkPhase) const;
     void DrawEmotionProps(const ChibiCanvas& c, ChibiType type, float cx, float hy, float s, uint8_t alpha) const;
     void DrawActionSignature(const ChibiCanvas& c, ChibiType type, float cx, float hy, float s, uint8_t alpha, bool toLeft) const;
+    void BlitSprite(const ChibiCanvas& c, int chibiIdx, float cx, float cy,
+                    float drawW, float drawH, uint8_t alpha, bool flipX, float tiltRad) const;
 
     ChibiEmotion m_emotion = ChibiEmotion::Calm;
     float m_emotionTimer = 0.0f;

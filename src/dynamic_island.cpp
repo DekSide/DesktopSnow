@@ -234,7 +234,7 @@ bool DynamicIsland::Init(HINSTANCE hInst, int monLeft, int monTop, int screenW, 
     m_prevCurH = m_curH;
 
     m_hwnd = CreateWindowExW(
-        WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+        WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         kIslandClass, L"DesktopSnowIsland", WS_POPUP | WS_VISIBLE,
         m_wndLeft, m_wndTop, m_canvasW, m_canvasH,
         nullptr, nullptr, hInst, this);
@@ -246,12 +246,15 @@ bool DynamicIsland::Init(HINSTANCE hInst, int monLeft, int monTop, int screenW, 
     LoadPinnedApps();
     LoadNotes();
     m_t9.LoadUserWords();
+    m_eqEngine.Init();
     RecreateSurfaceAndFonts();
     m_forceRedraw = true;
     return true;
 }
 
 void DynamicIsland::Shutdown() {
+    m_eqEngine.Shutdown();
+    ChibiEngine::ReleaseSharedSprites();
     DestroyPerchSurface();
     if (m_hwnd) {
         RemoveClipboardFormatListener(m_hwnd);
@@ -351,7 +354,7 @@ void DynamicIsland::RecreateSurfaceAndFonts() {
     }
 
     if (m_hwnd) {
-        SetWindowPos(m_hwnd, HWND_TOPMOST, m_wndLeft, m_wndTop, m_canvasW, m_canvasH,
+        SetWindowPos(m_hwnd, m_pinnedTop ? HWND_TOPMOST : HWND_NOTOPMOST, m_wndLeft, m_wndTop, m_canvasW, m_canvasH,
                      SWP_NOACTIVATE | (m_enabled && !m_hiddenFullscreen ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     }
     m_prevDirty = { 0, 0, m_canvasW, m_canvasH };
@@ -372,7 +375,7 @@ void DynamicIsland::OnDisplayMetrics(int monLeft, int monTop, int screenW, float
         m_wndLeft = m_monLeft + (m_screenW - m_canvasW) / 2;
         m_wndTop = m_monTop;
         if (m_hwnd) {
-            SetWindowPos(m_hwnd, HWND_TOPMOST, m_wndLeft, m_wndTop, m_canvasW, m_canvasH, SWP_NOACTIVATE);
+            SetWindowPos(m_hwnd, m_pinnedTop ? HWND_TOPMOST : HWND_NOTOPMOST, m_wndLeft, m_wndTop, m_canvasW, m_canvasH, SWP_NOACTIVATE);
         }
     }
     m_forceRedraw = true;
@@ -388,7 +391,7 @@ void DynamicIsland::SetEnabled(bool enabled) {
     } else {
         if (m_hwnd && !m_hiddenFullscreen) {
             ShowWindow(m_hwnd, SW_SHOWNA);
-            SetWindowPos(m_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            SetWindowPos(m_hwnd, m_pinnedTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
         m_forceRedraw = true;
     }
@@ -701,20 +704,28 @@ void DynamicIsland::SetSeason(Season s) {
 }
 
 void DynamicIsland::SetPinnedTop(bool pinned) {
-    if (m_pinnedTop == pinned) return;
+    bool changed = (m_pinnedTop != pinned);
     m_pinnedTop = pinned;
+    HWND zOrder = m_pinnedTop ? HWND_TOPMOST : HWND_NOTOPMOST;
     if (m_pinnedTop) {
         m_hiddenFullscreen = false;
         if (m_enabled && m_hwnd) {
             ShowWindow(m_hwnd, SW_SHOWNA);
-            SetWindowPos(m_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            SetWindowPos(m_hwnd, zOrder, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
         if (m_enabled && m_perched && m_hwndPerch) {
             ShowWindow(m_hwndPerch, SW_SHOWNA);
-            SetWindowPos(m_hwndPerch, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            SetWindowPos(m_hwndPerch, zOrder, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+    } else {
+        if (m_hwnd) {
+            SetWindowPos(m_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        if (m_hwndPerch) {
+            SetWindowPos(m_hwndPerch, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
-    m_forceRedraw = true;
+    if (changed) m_forceRedraw = true;
 }
 
 void DynamicIsland::SetExtraOptions(bool layoutCapsInd, bool lowBatAlert, bool breakRem, int breakMin,
@@ -736,6 +747,7 @@ void DynamicIsland::SetAudioVisualOptions(bool visualizerOn, bool extEqOn, bool 
     m_musicVisualizerEnabled = visualizerOn;
     m_extendedEqEnabled = extEqOn;
     m_nightTintEnabled = nightTintOn;
+    m_eqEngine.SetEnabled(extEqOn);
     m_forceRedraw = true;
 }
 
@@ -910,7 +922,7 @@ bool DynamicIsland::EnsurePerchSurface() {
     memset(m_perchPixels, 0, static_cast<size_t>(sz) * sz * 4);
 
     m_hwndPerch = CreateWindowExW(
-        WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+        WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (m_pinnedTop ? WS_EX_TOPMOST : 0),
         kPerchClass, L"", WS_POPUP,
         m_monLeft, m_monTop, sz, sz,
         nullptr, nullptr, m_hInst, this);
@@ -1359,6 +1371,9 @@ void DynamicIsland::AdvanceReturnAnimation(float dt) {
     if (m_retProgress >= 1.0f) {
         m_retActive = false;
         m_perched = false;
+        m_hugActive = false;
+        m_hugHasPrevCursor = false;
+        m_hugShakeScore = 0.0f;
         m_perchedHwnd = nullptr;
         if (m_hwndPerch) ShowWindow(m_hwndPerch, SW_HIDE);
         m_chibiEngine.OnDuoSpark();
@@ -1388,7 +1403,7 @@ void DynamicIsland::UpdatePerchTarget(const TrackedWindow* wins, int count) {
     m_latestWins = wins;
     m_latestWinCount = count;
     if (!m_perched || !m_hwndPerch) return;
-    if (m_perchDragging || m_retActive) return;
+    if (m_perchDragging || m_retActive || m_hugActive) return;
 
     const TrackedWindow* target = nullptr;
     for (int i = 0; i < count; ++i) {
@@ -1441,6 +1456,7 @@ LRESULT CALLBACK DynamicIsland::PerchWndProc(HWND hwnd, UINT msg, WPARAM wParam,
 LRESULT DynamicIsland::HandlePerchMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_NCHITTEST: {
+        if (m_hugActive) return HTTRANSPARENT;
         POINT pt = { static_cast<int>(static_cast<short>(LOWORD(lParam))),
                      static_cast<int>(static_cast<short>(HIWORD(lParam))) };
         ScreenToClient(hwnd, &pt);
@@ -1505,6 +1521,150 @@ LRESULT DynamicIsland::HandlePerchMessage(HWND hwnd, UINT msg, WPARAM wParam, LP
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
+void DynamicIsland::NotifyIdleState(float idleSec) {
+    m_userIdleSec = idleSec;
+}
+
+void DynamicIsland::StartCursorHug() {
+    if (m_hugActive || m_perched || m_retActive || !m_enabled) return;
+    if (!EnsurePerchSurface()) return;
+    POINT cur = {};
+    if (!GetCursorPos(&cur)) return;
+
+    m_hugActive = true;
+    m_hugPhase = 0.0f;
+    m_hugLeapT = 0.0f;
+    m_hugLeapStartX = static_cast<float>(m_wndLeft + m_canvasW * 0.5f);
+    m_hugLeapStartY = static_cast<float>(m_wndTop + 26.0f * m_dpiScale);
+    m_hugPrevCursor = cur;
+    m_hugHasPrevCursor = true;
+    m_hugLastVelX = 0.0f;
+    m_hugShakeScore = 0.0f;
+    m_perched = true;
+    m_perchedHwnd = nullptr;
+    m_perchCurScreenX = m_hugLeapStartX;
+    m_perchCurScreenY = m_hugLeapStartY;
+    SetWindowPos(m_hwndPerch, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    ShowWindow(m_hwndPerch, SW_SHOWNA);
+    ShowSpeechBubble(L"\u041e\u0431\u043d\u0438\u043c\u0430\u0448\u043a\u0438! \u041f\u043e\u0442\u0440\u044f\u0441\u0438 \u043c\u044b\u0448\u043a\u043e\u0439", 3.6f);
+    m_forceRedraw = true;
+}
+
+void DynamicIsland::ReleaseCursorHug() {
+    if (!m_hugActive) return;
+    m_hugActive = false;
+    m_hugHasPrevCursor = false;
+    m_hugShakeScore = 0.0f;
+    m_hugCooldown = 28.0f;
+    ShowSpeechBubble(L"\u041e\u0439, \u043a\u0430\u043a \u0449\u0435\u043a\u043e\u0442\u043d\u043e!", 2.8f);
+    StartReturnToIsland();
+}
+
+void DynamicIsland::UpdateCursorHug(float dt) {
+    if (m_hugCooldown > 0.0f) {
+        m_hugCooldown -= dt;
+        if (m_hugCooldown < 0.0f) m_hugCooldown = 0.0f;
+    }
+
+    if (!m_hugActive) {
+        if (m_userIdleSec >= 6.0f && m_hugCooldown <= 0.0f &&
+            !m_perched && !m_retActive && !m_expanded && m_enabled && !m_hiddenFullscreen) {
+            StartCursorHug();
+        }
+        return;
+    }
+
+    if (m_retActive) return;
+
+    m_hugPhase += dt;
+    POINT cur = {};
+    if (!GetCursorPos(&cur)) return;
+
+    float targetX = static_cast<float>(cur.x) + 12.0f * m_dpiScale;
+    float targetY = static_cast<float>(cur.y) + 16.0f * m_dpiScale;
+
+    if (m_hugLeapT < 1.0f) {
+        m_hugLeapT = ClampFloat(m_hugLeapT + dt / 0.42f, 0.0f, 1.0f);
+        float ease = 1.0f - (1.0f - m_hugLeapT) * (1.0f - m_hugLeapT);
+        float arc = sinf(m_hugLeapT * 3.14159265f) * 48.0f * m_dpiScale;
+        m_perchCurScreenX = m_hugLeapStartX + (targetX - m_hugLeapStartX) * ease;
+        m_perchCurScreenY = m_hugLeapStartY + (targetY - m_hugLeapStartY) * ease - arc;
+    } else {
+        float lerp = ClampFloat(dt * 16.0f, 0.0f, 1.0f);
+        m_perchCurScreenX += (targetX - m_perchCurScreenX) * lerp;
+        m_perchCurScreenY += (targetY - m_perchCurScreenY) * lerp;
+    }
+
+    // Shake-cursor detector: rapid direction reversals knock the hugging chibi off!
+    m_hugShakeScore -= dt * 2.2f;
+    if (m_hugShakeScore < 0.0f) m_hugShakeScore = 0.0f;
+
+    if (m_hugHasPrevCursor) {
+        float dx = static_cast<float>(cur.x - m_hugPrevCursor.x);
+        float dy = static_cast<float>(cur.y - m_hugPrevCursor.y);
+        if (fabsf(dx) >= 8.0f) {
+            if ((dx > 0.0f && m_hugLastVelX < -8.0f) || (dx < 0.0f && m_hugLastVelX > 8.0f)) {
+                m_hugShakeScore += 1.25f;
+            }
+            m_hugLastVelX = dx;
+        } else if (fabsf(dy) >= 14.0f) {
+            m_hugShakeScore += 0.35f;
+        }
+    }
+    m_hugPrevCursor = cur;
+    m_hugHasPrevCursor = true;
+
+    if (m_hugShakeScore >= 3.2f) {
+        ReleaseCursorHug();
+    }
+}
+
+bool DynamicIsland::TestCursorHugCycle() {
+    m_hugActive = false;
+    m_perched = false;
+    m_retActive = false;
+    m_hugCooldown = 0.0f;
+    m_userIdleSec = 7.0f;
+    m_expanded = false;
+    m_hiddenFullscreen = false;
+    bool prevEn = m_enabled;
+    m_enabled = true;
+    m_hugActive = true;
+    m_perched = true;
+    m_perchedHwnd = nullptr;
+    m_hugPhase = 0.0f;
+    m_hugLeapT = 0.0f;
+    m_hugLeapStartX = 500.0f;
+    m_hugLeapStartY = 30.0f;
+    m_hugShakeScore = 0.0f;
+    m_hugHasPrevCursor = true;
+    m_hugPrevCursor = { 200, 200 };
+    m_hugLastVelX = 25.0f;
+    // Simulate main loop calling UpdatePerchTarget while hugging (must NOT cancel hug!)
+    UpdatePerchTarget(m_latestWins, m_latestWinCount);
+    bool survivedPerchUpdate = (m_hugActive && m_perched && !m_retActive);
+    m_hugShakeScore = 3.8f;
+    bool hugged = m_hugActive && survivedPerchUpdate;
+    ReleaseCursorHug();
+    bool released = (!m_hugActive && m_retActive);
+    m_retActive = false;
+    m_perched = false;
+    m_enabled = prevEn;
+    return hugged && released;
+}
+
+void DynamicIsland::UpdateEqBandFromPoint(POINT pt) {
+    if (m_eqAreaRect.right <= m_eqAreaRect.left || m_eqAreaRect.bottom <= m_eqAreaRect.top) return;
+    float w = static_cast<float>(m_eqAreaRect.right - m_eqAreaRect.left);
+    float h = static_cast<float>(m_eqAreaRect.bottom - m_eqAreaRect.top);
+    int b = ClampInt(static_cast<int>(((pt.x - m_eqAreaRect.left) / w) * kEqBandCount), 0, kEqBandCount - 1);
+    float normY = 1.0f - ClampFloat((pt.y - m_eqAreaRect.top) / h, 0.0f, 1.0f);
+    float db = (normY * 24.0f) - 12.0f;
+    m_eqActiveBand = b;
+    m_eqEngine.SetBandGainDb(b, db);
+    m_forceRedraw = true;
+}
+
 void DynamicIsland::RenderAndPresentPerch(const AudioTelemetry& audio) {
     if (!m_perched || !m_hwndPerch || !m_perchPixels || m_hiddenFullscreen || !m_enabled) return;
     memset(m_perchPixels, 0, static_cast<size_t>(m_perchSize) * m_perchSize * 4);
@@ -1524,7 +1684,9 @@ void DynamicIsland::RenderAndPresentPerch(const AudioTelemetry& audio) {
             ly = (dy / d) * 1.05f * m_dpiScale * amt;
         }
     }
-    if (m_retActive) {
+    if (m_hugActive) {
+        m_chibiEngine.DrawHugging(cv, m_chibi, c, c, m_dpiScale * 1.08f, 255, m_hugPhase);
+    } else if (m_retActive) {
         float s = m_dpiScale;
         if (m_retKind == ReturnAnimKind::ShadowPortal) {
             float shrink = (m_retProgress < 0.5f) ? (1.0f - m_retProgress * 1.9f) : ((m_retProgress - 0.5f) * 1.9f);
@@ -1626,9 +1788,9 @@ bool DynamicIsland::IsAnimatingOrActive() const {
 }
 
 bool DynamicIsland::NeedsFastFrame(const AudioTelemetry& audio) const {
-    bool perchActive = m_perched && (m_retActive || m_perchDragging || m_perchWalking || m_guestActive ||
+    bool perchActive = m_perched && (m_retActive || m_hugActive || m_perchDragging || m_perchWalking || m_guestActive ||
                                      m_nearCursor || m_chibiEngine.IsReacting() || audio.active);
-    return IsAnimatingOrActive() || m_expanded || m_hovered || m_nearCursor || m_retActive ||
+    return IsAnimatingOrActive() || m_expanded || m_hovered || m_nearCursor || m_retActive || m_hugActive ||
            perchActive || audio.active || m_timerRunning || (m_hasMedia && m_isPlaying);
 }
 
@@ -1791,6 +1953,13 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
     case WM_LBUTTONDOWN: {
         POINT pt = { static_cast<int>(static_cast<short>(LOWORD(lParam))),
                      static_cast<int>(static_cast<short>(HIWORD(lParam))) };
+        if (m_expanded && m_activeTab == IslandTab::Music && m_extendedEqEnabled &&
+            PtInRect(&m_eqAreaRect, pt) && m_eqAreaRect.right > m_eqAreaRect.left) {
+            m_eqDragging = true;
+            SetCapture(hwnd);
+            UpdateEqBandFromPoint(pt);
+            return 0;
+        }
         if (m_expanded && m_activeTab == IslandTab::Music && m_audioPtr &&
             PtInRect(&m_volHitRect, pt) && m_volHitRect.right > m_volHitRect.left) {
             m_volDragging = true;
@@ -1812,6 +1981,10 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
     case WM_MOUSEMOVE: {
         POINT pt = { static_cast<int>(static_cast<short>(LOWORD(lParam))),
                      static_cast<int>(static_cast<short>(HIWORD(lParam))) };
+        if (m_eqDragging && (wParam & MK_LBUTTON)) {
+            UpdateEqBandFromPoint(pt);
+            return 0;
+        }
         if (m_volDragging && (wParam & MK_LBUTTON) && m_audioPtr && m_volHitRect.right > m_volHitRect.left) {
             float frac = ClampFloat(static_cast<float>(pt.x - m_volHitRect.left) /
                                     static_cast<float>(m_volHitRect.right - m_volHitRect.left), 0.0f, 1.0f);
@@ -1848,6 +2021,14 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         return 0;
 
     case WM_LBUTTONUP: {
+        if (m_eqDragging) {
+            m_eqDragging = false;
+            m_eqActiveBand = -1;
+            m_eqEngine.SaveToRegistry();
+            ReleaseCapture();
+            m_forceRedraw = true;
+            return 0;
+        }
         if (m_volDragging) {
             m_volDragging = false;
             ReleaseCapture();
@@ -1998,9 +2179,27 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             break;
         case HIT_MEDIA_EQ_TOGGLE:
             m_extendedEqEnabled = !m_extendedEqEnabled;
+            m_eqEngine.SetEnabled(m_extendedEqEnabled);
             m_pendingCmd.saveAudioFx = true;
             m_pendingCmd.musicVisualizerEnabled = m_musicVisualizerEnabled;
             m_pendingCmd.extendedEqEnabled = m_extendedEqEnabled;
+            break;
+        case HIT_MEDIA_EQ_STATUS:
+            if (!m_eqEngine.IsVirtualCableDetected()) {
+                ShellExecuteW(nullptr, L"open", L"https://vb-audio.com/Cable/", nullptr, nullptr, SW_SHOWNORMAL);
+            } else {
+                m_eqEngine.SetEnabled(!m_eqEngine.IsDspRunning());
+            }
+            m_forceRedraw = true;
+            break;
+        case HIT_MEDIA_EQ_PRESET_0:
+        case HIT_MEDIA_EQ_PRESET_0 + 1:
+        case HIT_MEDIA_EQ_PRESET_0 + 2:
+        case HIT_MEDIA_EQ_PRESET_0 + 3:
+        case HIT_MEDIA_EQ_PRESET_4:
+            m_eqEngine.ApplyPreset(hit - HIT_MEDIA_EQ_PRESET_0);
+            m_eqEngine.SaveToRegistry();
+            m_forceRedraw = true;
             break;
         case HIT_MEDIA_SEEK:
             if (m_mediaPtr && m_durMs > 0 && m_seekHitRect.right > m_seekHitRect.left) {
@@ -4695,33 +4894,84 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                 }
 
                 if (m_extendedEqEnabled) {
-                    float eqPadX = leftX + pad + 16.0f * s;
-                    float eqTotalW = contentW - 32.0f * s;
-                    float eqStep = eqTotalW / 16.0f;
-                    float eqBaseY = lyrBot - 22.0f * s;
-                    float eqMaxH = (lyrBot - lyrTop) - 48.0f * s;
-                    if (eqMaxH < 24.0f * s) eqMaxH = 24.0f * s;
-                    for (int b = 0; b < 16; ++b) {
-                        float lvl = ClampFloat(m_eq16Smooth[b], 0.05f, 1.0f);
-                        float pk = ClampFloat(m_eq16Peak[b], lvl, 1.0f);
+                    // Interactive 16-Band Parametric/Graphic EQ (presets + draggable sliders + per-app VB-Cable status!)
+                    float prY = lyrTop + 3.0f * s;
+                    float prH = 16.5f * s;
+                    float prX = leftX + pad + 8.0f * s;
+                    float prW = 36.0f * s;
+                    int actP = m_eqEngine.ActivePreset();
+                    for (int pi = 0; pi < kEqPresetCount; ++pi) {
+                        bool isAct = (pi == actP);
+                        FillInnerTile(prX, prY, prX + prW, prY + prH, 4.5f * s,
+                                      static_cast<uint8_t>((isAct ? 64.0f : 18.0f) * (uiAlpha / 255.0f)), isAct);
+                        const wchar_t* pn = GetEqPresetName(pi);
+                        int ptw = MeasureTextWidth(2, pn);
+                        DrawTextStr(2, prX + (prW - ptw) * 0.5f, prY + 1.0f * s, pn,
+                                    isAct ? 255 : 178, isAct ? 232 : 202, isAct ? 140 : 228, uiAlpha);
+                        AddHit(prX, prY, prX + prW, prY + prH, HIT_MEDIA_EQ_PRESET_0 + pi);
+                        prX += prW + 3.5f * s;
+                    }
+
+                    float eqPadX = leftX + pad + 12.0f * s;
+                    float eqTotalW = contentW - 24.0f * s;
+                    float eqStep = eqTotalW / static_cast<float>(kEqBandCount);
+                    float eqTopY = lyrTop + 24.0f * s;
+                    float eqBotY = lyrBot - 22.0f * s;
+                    float eqAreaH = eqBotY - eqTopY;
+                    if (eqAreaH < 26.0f * s) eqAreaH = 26.0f * s;
+                    float eqMidY = eqTopY + eqAreaH * 0.5f;
+
+                    m_eqAreaRect = {
+                        static_cast<LONG>(eqPadX), static_cast<LONG>(eqTopY),
+                        static_cast<LONG>(eqPadX + eqTotalW), static_cast<LONG>(eqBotY)
+                    };
+
+                    // Subtle 0 dB center line
+                    DrawAACapsule(eqPadX, eqMidY, eqPadX + eqTotalW, eqMidY, 0.6f * s,
+                                  static_cast<uint8_t>(uiAlpha * 0.28f), 190, 215, 240);
+
+                    for (int b = 0; b < kEqBandCount; ++b) {
                         float bx = eqPadX + b * eqStep + eqStep * 0.5f;
+                        float db = m_eqEngine.GetBandGainDb(b);
+                        float gainLin = m_eqEngine.GetLinearGainForBand(b);
+                        float lvl = ClampFloat(m_eq16Smooth[b] * ClampFloat(gainLin, 0.25f, 1.55f), 0.04f, 1.0f);
                         float t = b / 15.0f;
                         uint8_t br = static_cast<uint8_t>(88 + 162 * t);
                         uint8_t bg = static_cast<uint8_t>(232 - 86 * t);
                         uint8_t bb = static_cast<uint8_t>(255 - 40 * t);
-                        DrawAACapsule(bx, eqBaseY - eqMaxH * lvl, bx, eqBaseY, eqStep * 0.26f,
-                                      static_cast<uint8_t>(uiAlpha * (audio.active ? 0.92f : 0.35f)), br, bg, bb);
-                        float pyCap = eqBaseY - eqMaxH * pk - 2.5f * s;
-                        DrawAACapsule(bx - eqStep * 0.24f, pyCap, bx + eqStep * 0.24f, pyCap, 1.1f * s,
-                                      static_cast<uint8_t>(uiAlpha * 0.95f), 255, 255, 255);
+
+                        DrawAACapsule(bx, eqBotY - eqAreaH * lvl * 0.85f, bx, eqBotY, eqStep * 0.20f,
+                                      static_cast<uint8_t>(uiAlpha * (audio.active ? 0.24f : 0.09f)), br, bg, bb);
+
+                        DrawAACapsule(bx, eqTopY + 2.0f * s, bx, eqBotY - 2.0f * s, 0.85f * s,
+                                      static_cast<uint8_t>(uiAlpha * 0.30f), 170, 196, 224);
+
+                        float norm = ClampFloat((db + 12.0f) / 24.0f, 0.0f, 1.0f);
+                        float knobY = eqBotY - norm * eqAreaH;
+                        DrawAACapsule(bx, eqMidY, bx, knobY, 1.8f * s,
+                                      static_cast<uint8_t>(uiAlpha * 0.90f), br, bg, bb);
+
+                        bool hot = (m_eqActiveBand == b);
+                        FillAACircle(bx, knobY, (hot ? 4.2f : 3.2f) * s, uiAlpha, 255, 255, 255);
+                        FillAACircle(bx, knobY, (hot ? 2.6f : 1.9f) * s, uiAlpha, br, bg, bb);
+
+                        if (b % 2 == 0 || b == 15) {
+                            const wchar_t* fl = GetEqBandLabel(b);
+                            int fw = MeasureTextWidth(2, fl);
+                            DrawTextStr(2, bx - fw * 0.5f, eqBotY + 2.0f * s, fl, 152, 182, 212, static_cast<uint8_t>(uiAlpha * 0.82f));
+                        }
                     }
-                    wchar_t eqInfo[80] = {};
-                    swprintf_s(eqInfo, L"\u0411\u0430\u0441 %d%%  \u00B7  \u0421\u0440\u0435\u0434 %d%%  \u00B7  \u0412\u0435\u0440\u0445 %d%%",
-                               static_cast<int>(audio.bass * 100.0f),
-                               static_cast<int>(audio.mid * 100.0f),
-                               static_cast<int>(audio.high * 100.0f));
-                    int ew = MeasureTextWidth(2, eqInfo);
-                    DrawTextStr(2, cx - ew * 0.5f, lyrBot - 18.0f * s, eqInfo, 178, 214, 246, uiAlpha);
+
+                    wchar_t eqSt[64] = {};
+                    m_eqEngine.GetStatusText(eqSt, 64);
+                    int stW = MeasureTextWidth(2, eqSt);
+                    bool dspOk = m_eqEngine.IsDspRunning();
+                    bool cabOk = m_eqEngine.IsVirtualCableDetected();
+                    DrawTextStr(2, cx - stW * 0.5f, lyrBot - 13.0f * s, eqSt,
+                                dspOk ? 112 : (cabOk ? 148 : 255),
+                                dspOk ? 242 : (cabOk ? 222 : 204),
+                                dspOk ? 176 : (cabOk ? 255 : 112), uiAlpha);
+                    AddHit(cx - stW * 0.5f - 6.0f * s, lyrBot - 15.0f * s, cx + stW * 0.5f + 6.0f * s, lyrBot, HIT_MEDIA_EQ_STATUS);
                 } else {
                 int lyrMaxW = static_cast<int>(contentW - 22.0f * s);
                 if (m_lyricCount > 0) {
@@ -5352,8 +5602,11 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
     }
 
     // Smooth return flight animation from window perch back to Island!
+    UpdateCursorHug(dt);
     if (m_retActive) {
         AdvanceReturnAnimation(dt);
+        RenderAndPresentPerch(audio);
+    } else if (m_hugActive) {
         RenderAndPresentPerch(audio);
     }
 

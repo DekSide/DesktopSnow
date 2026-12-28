@@ -1,9 +1,94 @@
 #include "chibi_engine.h"
 #include <math.h>
+#include <wincodec.h>
+#include <objbase.h>
+#include <string.h>
+
+#pragma comment(lib, "windowscodecs.lib")
 
 namespace ds {
 
 namespace {
+constexpr int kSpriteResBase = 200;
+constexpr int kSpriteSize = 128;
+
+struct ChibiSpriteSlot {
+    bool tried = false;
+    bool ok = false;
+    uint32_t* premul = nullptr; // kSpriteSize * kSpriteSize premultiplied ARGB
+};
+
+ChibiSpriteSlot g_chibiSprites[kChibiCount] = {};
+
+bool DecodeResourcePng(int resId, uint32_t* dst, int dstW, int dstH) {
+    HMODULE hMod = GetModuleHandleW(nullptr);
+    HRSRC hRes = FindResourceW(hMod, MAKEINTRESOURCEW(resId), RT_RCDATA);
+    if (!hRes) return false;
+    DWORD sz = SizeofResource(hMod, hRes);
+    HGLOBAL hMem = LoadResource(hMod, hRes);
+    if (!hMem || sz < 16) return false;
+    const void* pBytes = LockResource(hMem);
+    if (!pBytes) return false;
+
+    HRESULT hrCo = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    bool didCo = SUCCEEDED(hrCo);
+
+    bool ok = false;
+    IWICImagingFactory* pFac = nullptr;
+    IWICStream* pStream = nullptr;
+    IWICBitmapDecoder* pDec = nullptr;
+    IWICBitmapFrameDecode* pFrame = nullptr;
+    IWICFormatConverter* pConv = nullptr;
+    IWICBitmapScaler* pScaler = nullptr;
+
+    do {
+        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(&pFac))) || !pFac) break;
+        if (FAILED(pFac->CreateStream(&pStream)) || !pStream) break;
+        if (FAILED(pStream->InitializeFromMemory(reinterpret_cast<BYTE*>(const_cast<void*>(pBytes)), sz))) break;
+        if (FAILED(pFac->CreateDecoderFromStream(pStream, nullptr, WICDecodeMetadataCacheOnLoad, &pDec)) || !pDec) break;
+        if (FAILED(pDec->GetFrame(0, &pFrame)) || !pFrame) break;
+        if (FAILED(pFac->CreateFormatConverter(&pConv)) || !pConv) break;
+        if (FAILED(pConv->Initialize(pFrame, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone,
+                                     nullptr, 0.0f, WICBitmapPaletteTypeCustom))) break;
+
+        UINT srcW = 0, srcH = 0;
+        pConv->GetSize(&srcW, &srcH);
+        if (srcW == static_cast<UINT>(dstW) && srcH == static_cast<UINT>(dstH)) {
+            ok = SUCCEEDED(pConv->CopyPixels(nullptr, dstW * 4, dstW * dstH * 4, reinterpret_cast<BYTE*>(dst)));
+        } else {
+            if (FAILED(pFac->CreateBitmapScaler(&pScaler)) || !pScaler) break;
+            if (FAILED(pScaler->Initialize(pConv, dstW, dstH, WICBitmapInterpolationModeFant))) break;
+            ok = SUCCEEDED(pScaler->CopyPixels(nullptr, dstW * 4, dstW * dstH * 4, reinterpret_cast<BYTE*>(dst)));
+        }
+    } while (false);
+
+    if (pScaler) pScaler->Release();
+    if (pConv) pConv->Release();
+    if (pFrame) pFrame->Release();
+    if (pDec) pDec->Release();
+    if (pStream) pStream->Release();
+    if (pFac) pFac->Release();
+    if (didCo) CoUninitialize();
+    return ok;
+}
+
+const uint32_t* EnsureChibiSprite(int idx) {
+    if (idx < 0 || idx >= kChibiCount) return nullptr;
+    ChibiSpriteSlot& slot = g_chibiSprites[idx];
+    if (slot.tried) return slot.ok ? slot.premul : nullptr;
+    slot.tried = true;
+    uint32_t* buf = new uint32_t[kSpriteSize * kSpriteSize];
+    if (DecodeResourcePng(kSpriteResBase + idx, buf, kSpriteSize, kSpriteSize)) {
+        slot.premul = buf;
+        slot.ok = true;
+        return buf;
+    }
+    delete[] buf;
+    slot.ok = false;
+    return nullptr;
+}
+
 inline uint32_t Div255(uint32_t x) {
     uint32_t t = x + 128u;
     return (t + (t >> 8)) >> 8;
@@ -919,6 +1004,137 @@ void ChibiEngine::DrawActionSignature(const ChibiCanvas& c, ChibiType type, floa
     }
 }
 
+int ChibiEngine::PreloadAllSprites() const {
+    int count = 0;
+    for (int i = 0; i < kChibiCount; ++i) {
+        if (EnsureChibiSprite(i) != nullptr) ++count;
+    }
+    return count;
+}
+
+int ChibiEngine::LoadedSpriteCount() const {
+    int count = 0;
+    for (int i = 0; i < kChibiCount; ++i) {
+        if (g_chibiSprites[i].ok) ++count;
+    }
+    return count;
+}
+
+void ChibiEngine::ReleaseSharedSprites() {
+    for (int i = 0; i < kChibiCount; ++i) {
+        delete[] g_chibiSprites[i].premul;
+        g_chibiSprites[i].premul = nullptr;
+        g_chibiSprites[i].ok = false;
+        g_chibiSprites[i].tried = false;
+    }
+}
+
+void ChibiEngine::BlitSprite(const ChibiCanvas& c, int chibiIdx, float cx, float cy,
+                             float drawW, float drawH, uint8_t alpha, bool flipX, float tiltRad) const {
+    if (!c.pixels || alpha < 8 || drawW < 2.0f || drawH < 2.0f) return;
+    const uint32_t* src = EnsureChibiSprite(chibiIdx);
+    if (!src) return;
+
+    float cosT = cosf(tiltRad);
+    float sinT = sinf(tiltRad);
+    float halfW = drawW * 0.5f;
+    float halfH = drawH * 0.5f;
+    float boundR = sqrtf(halfW * halfW + halfH * halfH) + 2.0f;
+
+    int x0 = ClampInt(static_cast<int>(floorf(cx - boundR)), 0, c.width - 1);
+    int x1 = ClampInt(static_cast<int>(ceilf(cx + boundR)), 0, c.width - 1);
+    int y0 = ClampInt(static_cast<int>(floorf(cy - boundR)), 0, c.height - 1);
+    int y1 = ClampInt(static_cast<int>(ceilf(cy + boundR)), 0, c.height - 1);
+
+    float invW = static_cast<float>(kSpriteSize - 1) / drawW;
+    float invH = static_cast<float>(kSpriteSize - 1) / drawH;
+
+    for (int y = y0; y <= y1; ++y) {
+        float dy = static_cast<float>(y) + 0.5f - cy;
+        uint32_t* row = c.pixels + y * c.width;
+        for (int x = x0; x <= x1; ++x) {
+            float dx = static_cast<float>(x) + 0.5f - cx;
+            // Inverse rotate into sprite local space
+            float lx = dx * cosT + dy * sinT;
+            float ly = -dx * sinT + dy * cosT;
+            if (fabsf(lx) > halfW || fabsf(ly) > halfH) continue;
+
+            float u = (flipX ? (halfW - lx) : (lx + halfW)) * invW;
+            float v = (ly + halfH) * invH;
+            int ix = static_cast<int>(u);
+            int iy = static_cast<int>(v);
+            if (ix < 0 || ix >= kSpriteSize - 1 || iy < 0 || iy >= kSpriteSize - 1) continue;
+            float fx = u - ix;
+            float fy = v - iy;
+
+            const uint32_t* p00 = src + iy * kSpriteSize + ix;
+            uint32_t c00 = p00[0];
+            uint32_t c10 = p00[1];
+            uint32_t c01 = p00[kSpriteSize];
+            uint32_t c11 = p00[kSpriteSize + 1];
+            if ((c00 | c10 | c01 | c11) == 0) continue;
+
+            float w00 = (1.0f - fx) * (1.0f - fy);
+            float w10 = fx * (1.0f - fy);
+            float w01 = (1.0f - fx) * fy;
+            float w11 = fx * fy;
+
+            auto samp = [&](int shift) -> float {
+                return static_cast<float>((c00 >> shift) & 0xFFu) * w00 +
+                       static_cast<float>((c10 >> shift) & 0xFFu) * w10 +
+                       static_cast<float>((c01 >> shift) & 0xFFu) * w01 +
+                       static_cast<float>((c11 >> shift) & 0xFFu) * w11;
+            };
+            float saF = samp(24);
+            if (saF < 1.5f) continue;
+
+            float scA = static_cast<float>(alpha) * (1.0f / 255.0f);
+            uint32_t sa = static_cast<uint32_t>(saF * scA + 0.5f);
+            if (sa == 0) continue;
+            uint32_t sr = static_cast<uint32_t>(samp(16) * scA + 0.5f);
+            uint32_t sg = static_cast<uint32_t>(samp(8)  * scA + 0.5f);
+            uint32_t sb = static_cast<uint32_t>(samp(0)  * scA + 0.5f);
+            if (sa > 255) sa = 255;
+            if (sr > sa) sr = sa;
+            if (sg > sa) sg = sa;
+            if (sb > sa) sb = sa;
+            uint32_t premul = (sa << 24) | (sr << 16) | (sg << 8) | sb;
+            WritePremulPx(row, x, static_cast<uint8_t>(sa), premul);
+        }
+    }
+}
+
+void ChibiEngine::DrawHugging(const ChibiCanvas& canvas, ChibiType type, float cx, float cy,
+                              float scale, uint8_t alpha, float phase) const {
+    if (alpha < 8 || !canvas.pixels) return;
+    float s = scale;
+    float hugBob = sinf(phase * 5.2f) * 1.4f * s;
+    float hugSquash = 1.0f + sinf(phase * 5.2f) * 0.045f;
+    float tilt = sinf(phase * 2.8f) * 0.14f - 0.10f; // cute leaning cling toward cursor tip!
+
+    int idx = static_cast<int>(type);
+    float drawH = 31.0f * s * hugSquash;
+    float drawW = 31.0f * s / hugSquash;
+    if (EnsureChibiSprite(idx) != nullptr) {
+        BlitSprite(canvas, idx, cx, cy + hugBob, drawW, drawH, alpha, false, tilt);
+    } else {
+        Draw(canvas, type, cx, cy + hugBob, s, alpha, -1.0f * s, 0.0f, 0.0f, false);
+    }
+
+    // Adorable floating pink hearts while hugging the cursor!
+    auto Af = [&](uint8_t bA) -> uint8_t { return static_cast<uint8_t>(Div255(static_cast<uint32_t>(bA) * alpha)); };
+    for (int k = 0; k < 2; ++k) {
+        float t = fmodf(phase * 0.72f + k * 0.5f, 1.0f);
+        float hx = cx + (k == 0 ? -9.0f : 9.0f) * s + sinf(t * 6.28f + k) * 2.5f * s;
+        float hy = cy - 9.0f * s - t * 14.0f * s;
+        uint8_t ha = Af(static_cast<uint8_t>(235.0f * (1.0f - t) * ClampFloat(t * 5.0f, 0.0f, 1.0f)));
+        float hr = (1.7f + 0.6f * (1.0f - t)) * s;
+        FillCircle(canvas, hx - hr * 0.55f, hy, hr * 0.65f, ha, 255, 118, 168);
+        FillCircle(canvas, hx + hr * 0.55f, hy, hr * 0.65f, ha, 255, 118, 168);
+        FillTri(canvas, hx - hr * 1.15f, hy + hr * 0.15f, hx + hr * 1.15f, hy + hr * 0.15f, hx, hy + hr * 1.45f, ha, 255, 118, 168);
+    }
+}
+
 void ChibiEngine::Draw(const ChibiCanvas& canvas, ChibiType type, float cx, float cy,
                        float scale, uint8_t alpha, float lookX, float lookY, float audioBass,
                        bool perchedLegs, float walkPhase, float walkDir) const {
@@ -948,6 +1164,61 @@ void ChibiEngine::Draw(const ChibiCanvas& canvas, ChibiType type, float cx, floa
     cx += omenOffsetX;
     cy += dodgeY;
     float hy = cy - 1.5f * s + bobY - beat * 1.5f * s;
+
+    // Primary high-detail studio chibi sprite rendering (WIC-decoded 128x128 RGBA PNG!)
+    int spIdx = static_cast<int>(type);
+    if (EnsureChibiSprite(spIdx) != nullptr) {
+        float breathe = 1.0f + sinf(m_animTime * 2.7f) * 0.025f + beat * 0.07f;
+        float pokeSq = (m_pokeTimer > 0.0f) ? (1.0f + sinf(m_pokeTimer * 26.0f) * 0.08f * ClampFloat(m_pokeTimer / 0.55f, 0.0f, 1.0f)) : 1.0f;
+        float baseSz = perchedLegs ? 32.0f * s : 28.5f * s;
+        float drawW = baseSz / (breathe * pokeSq);
+        float drawH = baseSz * breathe * pokeSq;
+        float tilt = sinf(m_animTime * 1.9f) * 0.035f;
+        if (fabsf(walkDir) > 0.01f) tilt += sinf(walkPhase) * 0.09f * (walkDir > 0.0f ? 1.0f : -1.0f);
+        if (m_emotion == ChibiEmotion::Vibing) tilt += sinf(m_animTime * 6.5f) * 0.08f * (0.4f + beat);
+        if (m_emotion == ChibiEmotion::Sleepy) tilt += 0.12f;
+        if (m_emotion == ChibiEmotion::Angry) tilt += sinf(m_animTime * 22.0f) * 0.04f;
+        bool flipX = (walkDir < -0.1f) || (fabsf(walkDir) <= 0.01f && lookX < -1.4f * s);
+        float drawCy = cy + (perchedLegs ? 0.5f * s : 2.2f * s) + bobY - beat * 1.2f * s;
+
+        BlitSprite(canvas, spIdx, cx, drawCy, drawW, drawH, alpha, flipX, tilt);
+        DrawEmotionProps(canvas, type, cx, hy - 1.5f * s, s, alpha);
+        if (m_pokeTimer > 0.02f || m_dodgeTimer > 0.15f) {
+            DrawActionSignature(canvas, type, cx, hy, s, alpha, true);
+        }
+
+        // Friendship Lv 2..5 badges & accessories cleanly positioned around sprite!
+        int fLvl = FriendshipLevelFromXp(m_friendshipXp);
+        if (fLvl >= 2) {
+            auto Af = [&](uint8_t bA) -> uint8_t { return static_cast<uint8_t>(Div255(static_cast<uint32_t>(bA) * alpha)); };
+            if (fLvl >= 3) {
+                float sx = cx + 10.5f * s + sinf(m_animTime * 2.4f) * 1.1f * s;
+                float sy = drawCy - 8.5f * s + cosf(m_animTime * 3.1f) * 1.4f * s;
+                FillCircle(canvas, sx, sy, 1.55f * s, Af(240), 255, 224, 96);
+                FillCircle(canvas, sx, sy, 2.7f * s, Af(76), 255, 232, 128);
+            }
+            if (fLvl >= 4) {
+                float cyTop = drawCy - drawH * 0.44f;
+                FillRoundRect(canvas, cx - 3.8f * s, cyTop - 1.5f * s, cx + 3.8f * s, cyTop + 0.5f * s, 0.5f * s, Af(245), 255, 206, 62);
+                FillTri(canvas, cx - 3.8f * s, cyTop - 1.3f * s, cx - 1.8f * s, cyTop - 4.0f * s, cx - 0.5f * s, cyTop - 1.3f * s, Af(245), 255, 220, 92);
+                FillTri(canvas, cx - 1.2f * s, cyTop - 1.3f * s, cx, cyTop - 4.6f * s, cx + 1.2f * s, cyTop - 1.3f * s, Af(250), 255, 232, 118);
+                FillTri(canvas, cx + 0.5f * s, cyTop - 1.3f * s, cx + 1.8f * s, cyTop - 4.0f * s, cx + 3.8f * s, cyTop - 1.3f * s, Af(245), 255, 220, 92);
+            }
+            if (fLvl >= 5) {
+                for (int k = 0; k < 3; ++k) {
+                    float ph = m_animTime * 2.8f + k * 2.094f;
+                    float hx = cx + cosf(ph) * 12.2f * s;
+                    float hyS = drawCy - 1.0f * s + sinf(ph) * 7.2f * s;
+                    uint8_t rr = static_cast<uint8_t>(160 + 95 * cosf(ph));
+                    uint8_t gg = static_cast<uint8_t>(160 + 95 * cosf(ph + 2.094f));
+                    uint8_t bb = static_cast<uint8_t>(160 + 95 * cosf(ph + 4.188f));
+                    FillCircle(canvas, hx, hyS, 1.35f * s, Af(235), rr, gg, bb);
+                }
+            }
+        }
+        return;
+    }
+
     float bodyY = cy + 9.6f * s - beat * 0.5f * s;
     if (fabsf(walkDir) > 0.01f) {
         lookX = walkDir * 1.25f * s;

@@ -1645,6 +1645,35 @@ int RunSelfTest() {
         }
     }
 
+    // Verify all 25 embedded PNG chibi sprites, real 16-band EQ DSP, cursor hug, and non-topmost default!
+    int spritesLoaded = island.Chibi().PreloadAllSprites();
+    bool topmostOffOk = (!island.IsPinnedTop()) &&
+                        ((GetWindowLongPtrW(island.Hwnd(), GWL_EXSTYLE) & WS_EX_TOPMOST) == 0);
+    bool hugOk = island.TestCursorHugCycle();
+    bool eqDspOk = false;
+    {
+        ds::AudioEqEngine testEq;
+        testEq.Init();
+        testEq.ApplyPreset(0); // Flat
+        float buf[512 * 2];
+        double energyFlat = 0.0, energyBoost = 0.0;
+        for (int i = 0; i < 512; ++i) {
+            float v = sinf(2.0f * 3.14159265f * 64.0f * static_cast<float>(i) / 48000.0f) * 0.25f;
+            buf[i * 2] = v; buf[i * 2 + 1] = v;
+        }
+        testEq.ProcessStereoInPlace(buf, 512, 48000.0f);
+        for (int i = 256; i < 512; ++i) energyFlat += static_cast<double>(buf[i * 2]) * buf[i * 2];
+        testEq.SetBandGainDb(2, 9.0f); // 64 Hz +9 dB
+        for (int i = 0; i < 512; ++i) {
+            float v = sinf(2.0f * 3.14159265f * 64.0f * static_cast<float>(i) / 48000.0f) * 0.25f;
+            buf[i * 2] = v; buf[i * 2 + 1] = v;
+        }
+        testEq.ProcessStereoInPlace(buf, 512, 48000.0f);
+        for (int i = 256; i < 512; ++i) energyBoost += static_cast<double>(buf[i * 2]) * buf[i * 2];
+        eqDspOk = (energyBoost > energyFlat * 2.0);
+        testEq.Shutdown();
+    }
+
     PROCESS_MEMORY_COUNTERS_EX pmc = {};
     pmc.cb = sizeof(pmc);
     GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc));
@@ -1654,7 +1683,8 @@ int RunSelfTest() {
                L"SELF_TEST: frontSnow=%d dragSnow=%d backOcc=%d backVis=%d cascade=%d insideFlakes=%d "
                L"plowRan=%d snowman=%d plowDone=%d giant=%d hlAttack=%d explosion=%d slopeOk=%d maxBall=%.1f "
                L"liveWxOk=%d wxParseOk=%d projHit=%d islandExp=%d idleTrick=%d timelineOk=%d glowOk=%d "
-               L"chibis=%d returnAnimOk=%d notesOk=%d t9Ok=%d wirelessBat=%d aiDuoOk=%d "
+               L"chibis=%d sprites=%d topmostOffOk=%d eqDspOk=%d hugOk=%d "
+               L"returnAnimOk=%d notesOk=%d t9Ok=%d wirelessBat=%d aiDuoOk=%d "
                L"cpuTemp=%.0f gpuTemp=%.0f ramGB=%.1f/%.0f "
                L"island60Ms=%.3f totalMs=%.3f WorkingSetKB=%llu PrivateKB=%llu\n",
                frontSum, dragFrontSum, backOccludedSum, backVisibleSum, cascadeActive, insideFlakes,
@@ -1662,7 +1692,8 @@ int RunSelfTest() {
                sawGiantPlow ? 1 : 0, sawHlAttack ? 1 : 0, sawExplosion ? 1 : 0, slopedStopOk ? 1 : 0, maxBall,
                liveWxOk ? 1 : 0, wxParseOk ? 1 : 0, sawProjHit ? 1 : 0,
                islandExpandedOk ? 1 : 0, idleTriggeredOk ? 1 : 0, timelineProgressOk ? 1 : 0, glowOk ? 1 : 0,
-               ds::kChibiCount, returnAnimOk ? 1 : 0, notesOk ? 1 : 0, t9Ok ? 1 : 0, wBatCount, aiDuoOk ? 1 : 0,
+               ds::kChibiCount, spritesLoaded, topmostOffOk ? 1 : 0, eqDspOk ? 1 : 0, hugOk ? 1 : 0,
+               returnAnimOk ? 1 : 0, notesOk ? 1 : 0, t9Ok ? 1 : 0, wBatCount, aiDuoOk ? 1 : 0,
                hwT.cpuTempC, hwT.gpuTempC, hwT.ramUsedGb, hwT.ramTotalGb,
                islandMs, totalFrameMs,
                static_cast<unsigned long long>(pmc.WorkingSetSize / 1024),
@@ -1904,9 +1935,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
             snowAccumDt = 0.0f;
         }
 
-        // Track global keyboard/mouse activity for long-idle Chibi behaviors
+        // Track global keyboard/mouse activity for long-idle Chibi behaviors & 6s cursor hug!
         LASTINPUTINFO lii = { sizeof(lii) };
         if (GetLastInputInfo(&lii)) {
+            DWORD idleMs = GetTickCount() - lii.dwTime;
+            app.island.NotifyIdleState(static_cast<float>(idleMs) * 0.001f);
             if (!app.hasLastInputTick) {
                 app.lastInputTick = lii.dwTime;
                 app.hasLastInputTick = true;

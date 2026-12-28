@@ -213,9 +213,9 @@ BOOL CALLBACK WindowTracker::EnumWindowsCallback(HWND hwnd, LPARAM lParam) {
         return TRUE;
     }
 
-    // Check fullscreen foreground app (covering whole monitor including taskbar)
-    if (rc.left <= 2 && rc.top <= 2 &&
-        rc.right >= self->m_screenW - 2 && rc.bottom >= self->m_screenH - 2) {
+    // Check fullscreen foreground app (covering whole monitor including taskbar; 6px tolerance for DPI rounding on laptops)
+    if (rc.left <= 6 && rc.top <= 6 &&
+        rc.right >= self->m_screenW - 6 && rc.bottom >= self->m_screenH - 6) {
         if (self->m_tmpHideFullscreen && hwnd == self->m_tmpForeground) {
             self->m_fullscreenActive = true;
             self->m_tmpStopEnum = true;
