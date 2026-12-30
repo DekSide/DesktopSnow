@@ -62,6 +62,8 @@ struct IslandUiCommand {
     bool saveAudioFx = false;
     bool musicVisualizerEnabled = true;
     bool extendedEqEnabled = false;
+
+    bool openSettings = false;
 };
 
 struct PinnedAppItem {
@@ -122,6 +124,10 @@ public:
     void SetAudioVisualOptions(bool visualizerOn, bool extEqOn, bool nightTintOn);
     void SetCursorHugEnabled(bool enabled);
     bool IsCursorHugEnabled() const { return m_cursorHugEnabled; }
+    void SetNotchMode(bool enabled);
+    bool IsNotchMode() const { return m_notchMode; }
+    bool IsDndActive() const;
+    void SetDndMinutes(int mins);
     void SetCompanionMinutes(int mins) { m_companionMinutes = mins > 0 ? mins : 0; }
     int CompanionMinutes() const { return m_companionMinutes; }
     void SetFocusStats(int cycles, int minutes) { m_focusTodayCycles = cycles; m_focusTodayMinutes = minutes; m_forceRedraw = true; }
@@ -182,6 +188,22 @@ private:
         HIT_TAB_WEATHER,
         HIT_TAB_TIMER,
         HIT_TAB_NOTES,
+        HIT_TAB_HOME,
+        HIT_HOME_REGION,
+        HIT_HOME_FULLSCREEN,
+        HIT_HOME_OCR,
+        HIT_HOME_QR,
+        HIT_HOME_COLOR,
+        HIT_HOME_PLAIN,
+        HIT_HOME_REC,
+        HIT_HOME_CMD,
+        HIT_SYS_DISCORD_MIC,
+        HIT_SYS_DISCORD_DEAF,
+        HIT_SYS_DND_30,
+        HIT_SYS_DND_60,
+        HIT_SYS_DND_120,
+        HIT_SYS_DND_OFF,
+        HIT_NOTCH_SETTINGS,
         HIT_CHIBI,
         HIT_GUEST_CHIBI,
         HIT_CHIBI_NEXT,
@@ -376,6 +398,18 @@ private:
     // Interactive states
     bool m_expanded = false;
     bool m_expandJustTriggered = false;
+    bool m_prevOutsideLBtn = false;
+    bool m_prevOutsideRBtn = false;
+    uint64_t m_lastEqRescanMs = 0;
+    bool m_notchMode = false;
+    uint64_t m_dndUntilMs = 0;
+    bool m_discordRunning = false;
+    bool m_discordMuted = false;
+    bool m_discordDeafened = false;
+    wchar_t m_privacyStatus[64] = L"\u041d\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u044e\u0442\u0441\u044f";
+    bool m_privacyActive = false;
+    uint64_t m_lastPrivacyScanMs = 0;
+    bool m_colorPickerArmed = false;
     IslandTab m_activeTab = IslandTab::Telemetry;
     bool m_hovered = false;
     bool m_hoveringChibi = false;
@@ -385,6 +419,9 @@ private:
     float m_curW = 182.0f;
     float m_curH = 38.0f;
     float m_curRad = 19.0f;
+    float m_targetW = 182.0f;
+    float m_targetH = 38.0f;
+    float m_targetRad = 19.0f;
 
     float m_pullAmt = 0.0f;
     float m_dropX = 0.0f;

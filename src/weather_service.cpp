@@ -87,28 +87,82 @@ bool WeatherService::ParseOpenMeteoForecast(const char* buf, WeatherSnapshot& ne
     const char* dailyObj = strstr(buf, "\"daily\"");
     const char* dailyBlock = dailyObj ? strchr(dailyObj, '{') : nullptr;
 
-    double t2m = 0, app = 0, wind = 0, hum = 0, wcode = 0;
+    double t2m = 0, app = 0, wind = 0, hum = 0, wcode = 0, wdir = 0, pressHpa = 1013.25, precip = 0;
     if (!curBlock || !curEnd || !JsonFindDoubleField(curBlock, "temperature_2m", &t2m, curEnd)) {
         return false;
     }
     JsonFindDoubleField(curBlock, "apparent_temperature", &app, curEnd);
     JsonFindDoubleField(curBlock, "wind_speed_10m", &wind, curEnd);
+    JsonFindDoubleField(curBlock, "wind_direction_10m", &wdir, curEnd);
     JsonFindDoubleField(curBlock, "relative_humidity_2m", &hum, curEnd);
+    JsonFindDoubleField(curBlock, "surface_pressure", &pressHpa, curEnd);
+    JsonFindDoubleField(curBlock, "precipitation", &precip, curEnd);
     JsonFindDoubleField(curBlock, "weather_code", &wcode, curEnd);
 
     next.hasData = true;
     next.tempC = static_cast<float>(t2m);
     next.feelsLikeC = static_cast<float>(app);
     next.windKmh = static_cast<float>(wind);
+    next.windDirDeg = static_cast<int>(wdir + 0.5) % 360;
     next.humidityPct = static_cast<int>(hum + 0.5);
+    next.pressureMmHg = static_cast<int>(pressHpa * 0.75006 + 0.5);
+    if (next.pressureMmHg < 600 || next.pressureMmHg > 850) next.pressureMmHg = 760;
+    next.precipMm = static_cast<float>(precip);
     next.weatherCode = static_cast<int>(wcode + 0.5);
     lstrcpynW(next.conditionText, DescribeWeatherCodeRu(next.weatherCode), 48);
+
+    SYSTEMTIME stNow = {}; GetLocalTime(&stNow);
+    swprintf_s(next.updatedAt, L"%02d:%02d", stNow.wHour, stNow.wMinute);
+
+    const char* hourlyObj = strstr(buf, "\"hourly\"");
+    const char* hourlyBlock = hourlyObj ? strchr(hourlyObj, '{') : nullptr;
+    if (hourlyBlock) {
+        const char* arrHT = JsonFindArrayStart(hourlyBlock, "temperature_2m");
+        const char* arrHC = JsonFindArrayStart(hourlyBlock, "weather_code");
+        const char* arrHP = JsonFindArrayStart(hourlyBlock, "precipitation_probability");
+        double hTemps[28] = {}; int hCodes[28] = {}, hProbs[28] = {};
+        int nHT = 0, nHC = 0, nHP = 0;
+        JsonParseDoubleArray(arrHT, hTemps, 28, &nHT);
+        JsonParseIntArray(arrHC, hCodes, 28, &nHC);
+        JsonParseIntArray(arrHP, hProbs, 28, &nHP);
+        int startH = stNow.wHour;
+        int nH = 0;
+        for (int k = 0; k < 4 && (startH + k) < nHT && (startH + k) < nHC; ++k) {
+            next.hourly[nH].hour = (startH + k) % 24;
+            next.hourly[nH].weatherCode = hCodes[startH + k];
+            next.hourly[nH].tempC = static_cast<float>(hTemps[startH + k]);
+            if (k == 0 && startH < nHP) next.precipProbPct = hProbs[startH];
+            ++nH;
+        }
+        next.hourlyCount = nH;
+    }
 
     if (dailyBlock) {
         const char* arrCode = JsonFindArrayStart(dailyBlock, "weather_code");
         const char* arrMax  = JsonFindArrayStart(dailyBlock, "temperature_2m_max");
         const char* arrMin  = JsonFindArrayStart(dailyBlock, "temperature_2m_min");
         const char* arrTime = JsonFindArrayStart(dailyBlock, "time");
+        const char* arrUv   = JsonFindArrayStart(dailyBlock, "uv_index_max");
+        const char* arrProb = JsonFindArrayStart(dailyBlock, "precipitation_probability_max");
+        const char* arrPSum = JsonFindArrayStart(dailyBlock, "precipitation_sum");
+        const char* arrSR   = JsonFindArrayStart(dailyBlock, "sunrise");
+        const char* arrSS   = JsonFindArrayStart(dailyBlock, "sunset");
+
+        if (arrUv) { double uvs[2] = {}; int nu = 0; JsonParseDoubleArray(arrUv, uvs, 2, &nu); if (nu > 0) next.uvIndex = static_cast<float>(uvs[0]); }
+        if (arrProb) { int ps[2] = {}; int np = 0; JsonParseIntArray(arrProb, ps, 2, &np); if (np > 0) next.precipProbPct = ps[0]; }
+        if (arrPSum) { double pm[2] = {}; int nm = 0; JsonParseDoubleArray(arrPSum, pm, 2, &nm); if (nm > 0 && pm[0] > next.precipMm) next.precipMm = static_cast<float>(pm[0]); }
+        auto parseHHMM = [](const char* arr, wchar_t out[8]) {
+            if (!arr) return;
+            const char* tMark = strchr(arr, 'T');
+            if (tMark && strlen(tMark) >= 6) {
+                wchar_t tmp[8] = {};
+                for (int i = 0; i < 5; ++i) tmp[i] = static_cast<wchar_t>(tMark[1 + i]);
+                tmp[5] = 0;
+                lstrcpynW(out, tmp, 8);
+            }
+        };
+        parseHHMM(arrSR, next.sunrise);
+        parseHHMM(arrSS, next.sunset);
 
         int codes[7] = {};
         double maxs[7] = {}, mins[7] = {};
@@ -363,11 +417,12 @@ void WeatherService::FetchForecast(const wchar_t* city, float lat, float lon) {
     FormatCoordDot(lat, latS, 24);
     FormatCoordDot(lon, lonS, 24);
 
-    wchar_t path[384] = {};
+    wchar_t path[512] = {};
     swprintf_s(path,
                L"/v1/forecast?latitude=%s&longitude=%s"
-               L"&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m"
-               L"&daily=weather_code,temperature_2m_max,temperature_2m_min"
+               L"&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,precipitation"
+               L"&hourly=temperature_2m,weather_code,precipitation_probability"
+               L"&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,precipitation_sum,precipitation_probability_max,sunrise,sunset"
                L"&timezone=auto&forecast_days=7",
                latS, lonS);
 

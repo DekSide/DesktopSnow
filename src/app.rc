@@ -58,3 +58,19 @@ END
 222 RCDATA "sprites/chibi_22.png"
 223 RCDATA "sprites/chibi_23.png"
 224 RCDATA "sprites/chibi_24.png"
+
+// Embedded 128x128 RGBA PNG seasonal cleaner trucks (230..233)
+230 RCDATA "sprites/truck_winter.png"
+231 RCDATA "sprites/truck_spring.png"
+232 RCDATA "sprites/truck_summer.png"
+233 RCDATA "sprites/truck_autumn.png"
+
+// Embedded 128x128 RGBA PNG seasonal figurines (240..247)
+240 RCDATA "sprites/fig_winter_0.png"
+241 RCDATA "sprites/fig_winter_1.png"
+242 RCDATA "sprites/fig_spring_0.png"
+243 RCDATA "sprites/fig_spring_1.png"
+244 RCDATA "sprites/fig_summer_0.png"
+245 RCDATA "sprites/fig_summer_1.png"
+246 RCDATA "sprites/fig_autumn_0.png"
+247 RCDATA "sprites/fig_autumn_1.png"

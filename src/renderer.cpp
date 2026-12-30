@@ -1,10 +1,152 @@
 #include "renderer.h"
 #include <math.h>
 #include <string.h>
+#include <wincodec.h>
+#include <objbase.h>
 
 namespace ds {
 
 namespace {
+constexpr int kPropSpriteSize = 128;
+
+struct PropSpriteSlot {
+    bool tried = false;
+    bool ok = false;
+    uint32_t* premul = nullptr;
+};
+
+PropSpriteSlot g_propSprites[12] = {}; // 0..3 = trucks (230..233), 4..11 = figurines (240..247)
+
+bool DecodePropPng(int resId, uint32_t* dst, int dstW, int dstH) {
+    HMODULE hMod = GetModuleHandleW(nullptr);
+    HRSRC hRes = FindResourceW(hMod, MAKEINTRESOURCEW(resId), RT_RCDATA);
+    if (!hRes) return false;
+    DWORD sz = SizeofResource(hMod, hRes);
+    HGLOBAL hMem = LoadResource(hMod, hRes);
+    if (!hMem || sz < 16) return false;
+    const void* pBytes = LockResource(hMem);
+    if (!pBytes) return false;
+
+    HRESULT hrCo = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    bool didCo = SUCCEEDED(hrCo);
+    bool ok = false;
+    IWICImagingFactory* pFac = nullptr;
+    IWICStream* pStream = nullptr;
+    IWICBitmapDecoder* pDec = nullptr;
+    IWICBitmapFrameDecode* pFrame = nullptr;
+    IWICFormatConverter* pConv = nullptr;
+    IWICBitmapScaler* pScaler = nullptr;
+    do {
+        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pFac))) || !pFac) break;
+        if (FAILED(pFac->CreateStream(&pStream)) || !pStream) break;
+        if (FAILED(pStream->InitializeFromMemory(reinterpret_cast<BYTE*>(const_cast<void*>(pBytes)), sz))) break;
+        if (FAILED(pFac->CreateDecoderFromStream(pStream, nullptr, WICDecodeMetadataCacheOnLoad, &pDec)) || !pDec) break;
+        if (FAILED(pDec->GetFrame(0, &pFrame)) || !pFrame) break;
+        if (FAILED(pFac->CreateFormatConverter(&pConv)) || !pConv) break;
+        if (FAILED(pConv->Initialize(pFrame, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0.0f, WICBitmapPaletteTypeCustom))) break;
+        UINT sw = 0, sh = 0;
+        pConv->GetSize(&sw, &sh);
+        if (sw == static_cast<UINT>(dstW) && sh == static_cast<UINT>(dstH)) {
+            ok = SUCCEEDED(pConv->CopyPixels(nullptr, dstW * 4, dstW * dstH * 4, reinterpret_cast<BYTE*>(dst)));
+        } else {
+            if (FAILED(pFac->CreateBitmapScaler(&pScaler)) || !pScaler) break;
+            if (FAILED(pScaler->Initialize(pConv, dstW, dstH, WICBitmapInterpolationModeFant))) break;
+            ok = SUCCEEDED(pScaler->CopyPixels(nullptr, dstW * 4, dstW * dstH * 4, reinterpret_cast<BYTE*>(dst)));
+        }
+    } while (false);
+    if (pScaler) pScaler->Release();
+    if (pConv) pConv->Release();
+    if (pFrame) pFrame->Release();
+    if (pDec) pDec->Release();
+    if (pStream) pStream->Release();
+    if (pFac) pFac->Release();
+    if (didCo) CoUninitialize();
+    return ok;
+}
+
+const uint32_t* EnsurePropSprite(int slotIdx, int resId) {
+    if (slotIdx < 0 || slotIdx >= 12) return nullptr;
+    PropSpriteSlot& s = g_propSprites[slotIdx];
+    if (s.tried) return s.ok ? s.premul : nullptr;
+    s.tried = true;
+    uint32_t* buf = new uint32_t[kPropSpriteSize * kPropSpriteSize];
+    if (DecodePropPng(resId, buf, kPropSpriteSize, kPropSpriteSize)) {
+        s.premul = buf; s.ok = true; return buf;
+    }
+    delete[] buf; s.ok = false; return nullptr;
+}
+
+void FreePropSprites() {
+    for (int i = 0; i < 12; ++i) {
+        if (g_propSprites[i].premul) {
+            delete[] g_propSprites[i].premul;
+            g_propSprites[i].premul = nullptr;
+        }
+        g_propSprites[i].tried = false;
+        g_propSprites[i].ok = false;
+    }
+}
+
+void BlitPropPremul(uint32_t* dstPixels, int dstW, int dstH, const uint32_t* src,
+                    float x0f, float y0f, float drawSz, const SnowSim& sim, bool checkClip,
+                    int* outX0, int* outY0, int* outX1, int* outY1, bool* outAny) {
+    if (!dstPixels || !src || drawSz <= 1.0f) return;
+    if (x0f + drawSz <= 0.0f || x0f >= static_cast<float>(dstW) ||
+        y0f + drawSz <= 0.0f || y0f >= static_cast<float>(dstH)) return;
+    int ix0 = ClampInt(static_cast<int>(floorf(x0f)), 0, dstW - 1);
+    int ix1 = ClampInt(static_cast<int>(ceilf(x0f + drawSz)), 0, dstW - 1);
+    int iy0 = ClampInt(static_cast<int>(floorf(y0f)), 0, dstH - 1);
+    int iy1 = ClampInt(static_cast<int>(ceilf(y0f + drawSz)), 0, dstH - 1);
+    float inv = static_cast<float>(kPropSpriteSize - 1) / drawSz;
+    for (int y = iy0; y <= iy1; ++y) {
+        float vU = (y + 0.5f - y0f) * inv;
+        if (vU < 0.0f || vU >= static_cast<float>(kPropSpriteSize - 1)) continue;
+        int iy = ClampInt(static_cast<int>(vU), 0, kPropSpriteSize - 2);
+        float fy = vU - static_cast<float>(iy);
+        uint32_t* row = dstPixels + static_cast<size_t>(y) * dstW;
+        for (int x = ix0; x <= ix1; ++x) {
+            if (checkClip && sim.IsPixelBehindAnyWindow(x, y)) continue;
+            float uU = (x + 0.5f - x0f) * inv;
+            if (uU < 0.0f || uU >= static_cast<float>(kPropSpriteSize - 1)) continue;
+            int ix = ClampInt(static_cast<int>(uU), 0, kPropSpriteSize - 2);
+            float fx = uU - static_cast<float>(ix);
+            const uint32_t* p = src + iy * kPropSpriteSize + ix;
+            uint32_t c00 = p[0], c10 = p[1], c01 = p[kPropSpriteSize], c11 = p[kPropSpriteSize + 1];
+            if ((c00 | c10 | c01 | c11) == 0) continue;
+            float w00 = (1.0f - fx) * (1.0f - fy);
+            float w10 = fx * (1.0f - fy);
+            float w01 = (1.0f - fx) * fy;
+            float w11 = fx * fy;
+            auto ch = [&](int sh) -> uint32_t {
+                float f = ((c00 >> sh) & 0xFFu) * w00 + ((c10 >> sh) & 0xFFu) * w10 +
+                          ((c01 >> sh) & 0xFFu) * w01 + ((c11 >> sh) & 0xFFu) * w11;
+                return f > 255.0f ? 255u : static_cast<uint32_t>(f + 0.5f);
+            };
+            uint32_t sa = ch(24);
+            if (sa < 2) continue;
+            uint32_t sr = ch(16), sg = ch(8), sb = ch(0);
+            uint32_t d = row[x];
+            if (d == 0 || sa == 255) {
+                row[x] = (sa << 24) | (sr << 16) | (sg << 8) | sb;
+            } else {
+                uint32_t invA = 255u - sa;
+                uint32_t da = (d >> 24) & 0xFFu, dr = (d >> 16) & 0xFFu, dg = (d >> 8) & 0xFFu, db = d & 0xFFu;
+                uint32_t oa = sa + (((da * invA) + 128u + (((da * invA) + 128u) >> 8)) >> 8);
+                uint32_t orr = sr + (((dr * invA) + 128u + (((dr * invA) + 128u) >> 8)) >> 8);
+                uint32_t og = sg + (((dg * invA) + 128u + (((dg * invA) + 128u) >> 8)) >> 8);
+                uint32_t ob = sb + (((db * invA) + 128u + (((db * invA) + 128u) >> 8)) >> 8);
+                if (oa > 255u) oa = 255u; if (orr > 255u) orr = 255u; if (og > 255u) og = 255u; if (ob > 255u) ob = 255u;
+                row[x] = (oa << 24) | (orr << 16) | (og << 8) | ob;
+            }
+        }
+    }
+    if (outX0) *outX0 = ix0;
+    if (outY0) *outY0 = iy0;
+    if (outX1) *outX1 = ix1;
+    if (outY1) *outY1 = iy1;
+    if (outAny) *outAny = true;
+}
+
 inline uint32_t Div255(uint32_t x) {
     uint32_t t = x + 128u;
     return (t + (t >> 8)) >> 8;
@@ -123,6 +265,7 @@ bool Renderer::Init(HWND hwnd, int width, int height, float dpiScale) {
 void Renderer::Shutdown() {
     FreeSurface();
     FreeSprites();
+    FreePropSprites();
 }
 
 void Renderer::FreeSurface() {
@@ -680,14 +823,30 @@ void Renderer::DrawWindowSnow(const SnowSim& sim) {
                 for (int x = xStart; x < xEnd; ++x) rowTop[x] = BlendSrcOver(rowTop[x], topCol);
             }
 
-            // Fill body with seasonal shading (direct row span loop!)
+            // Fill body with seasonal shading + subtle frost sparkle glints (direct row span loop!)
             int spanH = topY - yTop;
+            uint32_t frameTick = static_cast<uint32_t>(GetTickCount64() / 160ULL);
             for (int y = yTop; y < topY; ++y) {
                 if (y < 0 || y >= m_height) continue;
                 int distTop = y - yTop;
                 uint32_t col = GetPileColor(sim.CurrentSeason(), b, distTop, spanH, topY - 1 - y, 240);
                 uint32_t* row = m_pixels + static_cast<size_t>(y) * m_width;
                 for (int x = xStart; x < xEnd; ++x) row[x] = BlendSrcOver(row[x], col);
+                if (sim.CurrentSeason() == Season::Winter && distTop == 1 && spanH >= 4) {
+                    uint32_t sp = ((static_cast<uint32_t>(b) * 2654435761u) ^ (frameTick + p.visualSeed)) & 1023u;
+                    if (sp == 7u && xStart < m_width) {
+                        row[xStart] = BlendSrcOver(row[xStart], PackPremulARGB(220, 255, 255, 255));
+                    }
+                }
+            }
+            // Delicate cool ambient-occlusion contact shadow directly under settled snow on window top edge!
+            if (spanH >= 3 && topY >= 0 && topY < m_height) {
+                uint8_t aoA = static_cast<uint8_t>(ClampInt(22 + spanH * 3, 20, 56));
+                uint32_t aoCol = (sim.CurrentSeason() == Season::Winter)
+                    ? PackPremulARGB(aoA, 96, 134, 186)
+                    : PackPremulARGB(aoA, 38, 46, 54);
+                uint32_t* aoRow = m_pixels + static_cast<size_t>(topY) * m_width;
+                for (int x = xStart; x < xEnd; ++x) aoRow[x] = BlendSrcOver(aoRow[x], aoCol);
             }
         }
 
@@ -818,24 +977,50 @@ void Renderer::DrawWindowOverhangs(const SnowSim& sim) {
             float fy = static_cast<float>(botY);
 
             if (season == Season::Winter) {
-                // Translucent gleaming ice-blue icicle!
-                float hw = (1.6f + (r0 & 1u) * 0.7f) * s;
-                FillTriangle(fx - hw, fy - 0.5f, fx + hw, fy - 0.5f, fx, fy + fLen, 195, 198, 232, 255, sim, false);
-                DrawAACapsule(fx - hw * 0.3f, fy + 0.5f, fx, fy + fLen * 0.75f, 0.45f * s, 215, 255, 255, 255, sim, false);
+                // Sculpted multi-faceted crystalline icicle: frosted collar, ribbed taper, specular spine & gleaming droplet tip!
+                float hw = (2.4f + ((r0 >> 2) & 3u) * 0.65f) * s;
+                float iceLen = fLen * 1.25f;
+                // Frosted root collar hugging the window bottom rim
+                FillAACircle(fx, fy + 0.3f * s, hw * 1.05f, 185, 224, 244, 255, sim, false);
+                FillAACircle(fx, fy + 0.2f * s, hw * 0.68f, 215, 248, 252, 255, sim, false);
+                // Cool cyan-blue outer facet & deeper steel-blue right shadow ridge
+                FillTriangle(fx - hw, fy - 0.3f, fx + hw, fy - 0.3f, fx, fy + iceLen, 205, 162, 218, 255, sim, false);
+                FillTriangle(fx + hw * 0.1f, fy, fx + hw * 0.92f, fy, fx + hw * 0.12f, fy + iceLen * 0.88f, 110, 96, 152, 224, sim, false);
+                // Subtle organic ridge bulge mid-way down longer icicles
+                if (iceLen > 12.0f * s) {
+                    FillTriangle(fx - hw * 0.72f, fy + iceLen * 0.30f, fx + hw * 0.72f, fy + iceLen * 0.30f,
+                                 fx, fy + iceLen * 0.68f, 145, 198, 238, 255, sim, false);
+                }
+                // Bright white left-edge specular highlight spine
+                DrawAACapsule(fx - hw * 0.36f, fy + 0.6f * s, fx - hw * 0.04f, fy + iceLen * 0.80f,
+                              0.55f * s, 235, 255, 255, 255, sim, false);
+                // Shimmering droplet tip (gentle pulse!)
+                float dripGlow = 0.5f + 0.5f * sinf(static_cast<float>(GetTickCount64() % 3140ULL) * 0.002f + slotIdx * 1.7f);
+                FillAACircle(fx, fy + iceLen + 0.5f * s, (1.15f + 0.35f * dripGlow) * s,
+                             static_cast<uint8_t>(185 + 65 * dripGlow), 232, 248, 255, sim, false);
             } else if (season == Season::Spring) {
-                // Hanging delicate sakura vine drop with blossom!
-                DrawAACapsule(fx, fy - 0.5f, fx + 1.5f * s, fy + fLen * 0.75f, 0.75f * s, 215, 86, 164, 86, sim, false);
-                FillAACircle(fx + 1.5f * s, fy + fLen * 0.78f, 2.5f * s * growth, 235, 255, 178, 214, sim, false);
-                FillAACircle(fx + 1.5f * s, fy + fLen * 0.78f, 0.9f * s * growth, 240, 255, 224, 110, sim, false);
+                // Hanging curved sakura vine with layered 5-petal blossom & golden stamen!
+                DrawAACapsule(fx, fy - 0.5f, fx + 1.8f * s, fy + fLen * 0.80f, 0.85f * s, 220, 82, 162, 82, sim, false);
+                float bx = fx + 1.8f * s, by = fy + fLen * 0.82f;
+                for (int bp = 0; bp < 5; ++bp) {
+                    float ang = bp * 1.2566f + slotIdx * 0.5f;
+                    FillAACircle(bx + cosf(ang) * 1.9f * s * growth, by + sinf(ang) * 1.9f * s * growth,
+                                 1.5f * s * growth, 235, 255, 176, 214, sim, false);
+                }
+                FillAACircle(bx, by, 1.0f * s * growth, 245, 255, 228, 118, sim, false);
             } else if (season == Season::Summer) {
-                // Lush hanging green ivy tendril + little sunlit flower
-                DrawAACapsule(fx, fy - 0.5f, fx - 1.5f * s, fy + fLen * 0.85f, 0.95f * s, 225, 62, 176, 72, sim, false);
-                FillAACircle(fx - 1.5f * s, fy + fLen * 0.85f, 2.0f * s * growth, 235, 255, 220, 68, sim, false);
+                // Lush hanging green ivy tendril + twin leaves + sunlit bloom
+                DrawAACapsule(fx, fy - 0.5f, fx - 1.6f * s, fy + fLen * 0.90f, 1.0f * s, 225, 56, 168, 68, sim, false);
+                FillAACircle(fx + 0.8f * s, fy + fLen * 0.45f, 1.7f * s * growth, 220, 74, 198, 86, sim, false);
+                FillAACircle(fx - 2.2f * s, fy + fLen * 0.65f, 1.6f * s * growth, 220, 62, 182, 78, sim, false);
+                FillAACircle(fx - 1.6f * s, fy + fLen * 0.90f, 2.3f * s * growth, 242, 255, 218, 62, sim, false);
+                FillAACircle(fx - 1.6f * s, fy + fLen * 0.90f, 0.9f * s * growth, 250, 128, 82, 32, sim, false);
             } else {
-                // Autumn golden-crimson leaf drop!
+                // Autumn golden-crimson leaf cluster!
                 uint8_t lr = (r0 & 4u) ? 248 : 226, lg = (r0 & 4u) ? 168 : 76, lb = 36;
-                DrawAACapsule(fx, fy - 0.5f, fx + 1.0f * s, fy + fLen * 0.6f, 0.65f * s, 210, 128, 86, 46, sim, false);
-                FillAACircle(fx + 1.0f * s, fy + fLen * 0.68f, 2.6f * s * growth, 232, lr, lg, lb, sim, false);
+                DrawAACapsule(fx, fy - 0.5f, fx + 1.1f * s, fy + fLen * 0.65f, 0.72f * s, 215, 118, 78, 42, sim, false);
+                FillAACircle(fx + 1.1f * s, fy + fLen * 0.70f, 2.8f * s * growth, 236, lr, lg, lb, sim, false);
+                FillAACircle(fx - 0.8f * s, fy + fLen * 0.52f, 2.0f * s * growth, 218, 255, 186, 62, sim, false);
             }
         }
     }
@@ -992,6 +1177,23 @@ void Renderer::DrawSnowmanGeometry(float cx, float gy, float s, const SnowmanSta
 
 void Renderer::DrawFigurineForSeason(Season season, float cx, float gy, float s, const SnowmanState& sm, const SnowSim& sim, bool checkClip) {
     uint8_t v = sm.variant % 5;
+    int pick = (v == 0 || v == 2) ? 0 : 1;
+    int sIdx = static_cast<int>(season) & 3;
+    int propSlot = 4 + sIdx * 2 + pick;
+    int resId = 240 + sIdx * 2 + pick;
+    if (const uint32_t* src = EnsurePropSprite(propSlot, resId)) {
+        // Soft ground contact shadow
+        FillAARoundRect(cx - 17.0f * s, gy - 3.0f * s, cx + 17.0f * s, gy + 1.0f * s, 2.0f * s, 90, 24, 32, 48, sim, checkClip);
+        float drawSz = 56.0f * s;
+        float x0f = cx - drawSz * 0.5f;
+        float y0f = gy - drawSz + 5.0f * s;
+        int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
+        BlitPropPremul(m_pixels, m_width, m_height, src, x0f, y0f, drawSz, sim, checkClip,
+                       &ix0, &iy0, &ix1, &iy1, &drew);
+        if (drew) MarkDirty(ix0, iy0, ix1, iy1);
+        return;
+    }
+
     if (season == Season::Winter) {
         DrawSnowmanGeometry(cx, gy, s, sm, sim, checkClip);
         return;
@@ -1411,6 +1613,81 @@ void Renderer::DrawPlow(const SnowSim& sim) {
                  hlX + 68.0f * s, gy - 30.0f * s,
                  hlX + 68.0f * s, gy - 1.0f * s,
                  48, 255, 238, 150, sim, checkClip);
+
+    // High-detail seasonal cleaner truck sprites (230..233)
+    // Exact measured pixel grounding (botPad out of 128) & wheel hubs so tires sit flush on gy and SPIN smoothly!
+    int tIdx = static_cast<int>(sim.CurrentSeason()) & 3;
+    if (const uint32_t* tSrc = EnsurePropSprite(tIdx, 230 + tIdx)) {
+        struct TruckSpec { float maxY; float rearX; float frontX; float hubY; float wheelR; float beaconX; float beaconY; };
+        static const TruckSpec kSpecs[4] = {
+            { 95.0f, 28.0f,  86.0f, 84.5f, 9.2f, 69.0f, 43.0f }, // Winter snowplow
+            { 99.0f, 29.0f,  79.0f, 87.5f, 9.6f, 87.0f, 35.0f }, // Spring sweeper
+            { 96.0f, 32.0f, 100.0f, 85.0f, 9.4f, 75.0f, 38.0f }, // Summer pickup
+            { 96.0f, 30.0f,  76.0f, 85.5f, 9.2f, 81.0f, 42.0f }  // Autumn leaf vacuum
+        };
+        const TruckSpec& ts = kSpecs[tIdx];
+        float drawSz = 118.0f * s;
+        float pxScale = drawSz / static_cast<float>(kPropSpriteSize);
+        // Zero jitter! Only ultra-gentle steady glide (0.2px max when pushing snow)
+        float glideY = (pl.carriedSnow > 1.0f && pl.phase == PlowPhase::EnteringAndClearing)
+            ? sinf(pl.wheelAngle * 0.6f) * 0.25f * s : 0.0f;
+        float x0f = bx + 2.0f * s;
+        // Align exact bottom tire pixel row (ts.maxY) flush with ground gy!
+        float y0f = gy - (ts.maxY + 0.5f) * pxScale + glideY;
+
+        // Crisp grounded contact shadow hugging the tires on gy
+        FillAARoundRect(x0f + 12.0f * pxScale, gy - 2.6f * s, x0f + 114.0f * pxScale, gy + 1.4f * s,
+                        2.0f * s, 118, 12, 16, 26, sim, checkClip);
+
+        int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
+        BlitPropPremul(m_pixels, m_width, m_height, tSrc, x0f, y0f, drawSz, sim, checkClip,
+                       &ix0, &iy0, &ix1, &iy1, &drew);
+
+        // Real rotating spoked wheel overlays synced directly to pl.wheelAngle!
+        auto drawSpinningWheel = [&](float hubX128, float hubY128, float r128) {
+            float wcx = x0f + hubX128 * pxScale;
+            float wcy = y0f + hubY128 * pxScale;
+            float wr  = r128 * pxScale;
+            float rimR = wr * 0.60f;
+            // Subtle dark tire interior ring so spinning spokes pop cleanly over the static sprite hub
+            FillAACircle(wcx, wcy, rimR + 0.8f * s, 215, 36, 40, 48, sim, checkClip);
+            FillAACircle(wcx, wcy, rimR * 0.82f, 235, 168, 176, 188, sim, checkClip);
+            // 5 rotating metallic spokes
+            for (int k = 0; k < 5; ++k) {
+                float ang = pl.wheelAngle + k * 1.256637f;
+                float ex = wcx + cosf(ang) * rimR * 0.88f;
+                float ey = wcy + sinf(ang) * rimR * 0.88f;
+                DrawAACapsule(wcx, wcy, ex, ey, 0.95f * s, 245, 42, 46, 54, sim, checkClip);
+            }
+            // Center lug hub cap
+            FillAACircle(wcx, wcy, rimR * 0.28f, 255, 224, 230, 240, sim, checkClip);
+            FillAACircle(wcx, wcy, rimR * 0.14f, 255, 58, 62, 72, sim, checkClip);
+        };
+        drawSpinningWheel(ts.rearX,  ts.hubY, ts.wheelR);
+        drawSpinningWheel(ts.frontX, ts.hubY, ts.wheelR);
+
+        // Flashing amber roof beacon halo aligned directly to each truck's measured beacon lamp
+        float bPulse = 0.5f + 0.5f * sinf(pl.beaconPhase);
+        FillAACircle(x0f + ts.beaconX * pxScale, y0f + ts.beaconY * pxScale, (8.0f + 5.0f * bPulse) * s,
+                     static_cast<uint8_t>(40 + 70 * bPulse), 255, 198, 42, sim, checkClip);
+
+        // Progressively growing snow / petal / leaf ball pushed ahead of the blade / brush / vacuum!
+        if (pl.carriedSnow > 0.2f && pl.phase == PlowPhase::EnteringAndClearing) {
+            float pileR = ClampFloat(3.5f + sqrtf(pl.carriedSnow) * 1.5f, 3.5f, 18.0f) * s;
+            float ballCx = x0f + 120.0f * pxScale + pileR * 0.45f;
+            float ballCy = gy - pileR * 0.72f;
+            Season season = sim.CurrentSeason();
+            if (season == Season::Winter) FillShadedSnowball(ballCx, ballCy, pileR, sim, checkClip);
+            else {
+                uint8_t mr = (season == Season::Spring) ? 255 : (season == Season::Summer ? 78 : 244);
+                uint8_t mg = (season == Season::Spring) ? 178 : (season == Season::Summer ? 202 : 122);
+                uint8_t mb = (season == Season::Spring) ? 212 : (season == Season::Summer ? 84  : 32);
+                FillAACircle(ballCx, ballCy, pileR, 245, mr, mg, mb, sim, checkClip);
+            }
+        }
+        if (drew) MarkDirty(ix0, iy0, ix1, iy1);
+        return;
+    }
 
     // Subtle ground shadow under truck
     FillAARoundRect(bx + 6.0f * s, gy - 3.0f * s, bx + truckW + 4.0f * s, gy + 0.5f * s,

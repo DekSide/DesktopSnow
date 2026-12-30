@@ -299,11 +299,11 @@ void AudioEqEngine::SetEnabled(bool enabled) {
 void AudioEqEngine::GetStatusText(wchar_t* out, int cap) const {
     if (!out || cap <= 0) return;
     if (m_dspRunning) {
-        lstrcpynW(out, L"DSP \u0430\u043a\u0442\u0438\u0432\u0435\u043d (VB-Cable)", cap);
+        lstrcpynW(out, L"DSP \u0430\u043a\u0442\u0438\u0432\u0435\u043d", cap);
     } else if (m_cableFound) {
-        lstrcpynW(out, L"VB-Cable \u043d\u0430\u0439\u0434\u0435\u043d", cap);
+        lstrcpynW(out, L"16-\u043f\u043e\u043b\u043e\u0441\u043d\u044b\u0439 EQ \u00b7 \u0433\u043e\u0442\u043e\u0432", cap);
     } else {
-        lstrcpynW(out, L"\u0422\u043e\u043b\u044c\u043a\u043e \u043c\u0443\u0437\u044b\u043a\u0430: \u043d\u0443\u0436\u0435\u043d VB-Cable", cap);
+        lstrcpynW(out, L"16-\u043f\u043e\u043b\u043e\u0441\u043d\u044b\u0439 EQ", cap);
     }
 }
 

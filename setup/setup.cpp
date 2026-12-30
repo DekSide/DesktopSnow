@@ -7,6 +7,7 @@
 #include <dwmapi.h>
 #include <stdio.h>
 #include <stdint.h>
+#include "../src/version.h"
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
@@ -20,31 +21,51 @@ namespace {
 constexpr UINT kResAppExe = 201;
 constexpr wchar_t kAppName[] = L"DesktopSnow";
 constexpr wchar_t kAppExeName[] = L"DesktopSnow.exe";
-constexpr wchar_t kAppVersion[] = L"2.2.0";
+constexpr wchar_t kAppVersion[] = DS_VERSION_W;
 constexpr wchar_t kAppPublisher[] = L"DekSide";
 constexpr wchar_t kUninstallRegPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\DesktopSnow";
 constexpr wchar_t kRunRegPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kRunValueName[] = L"DesktopSnow";
 
-constexpr COLORREF kBgColor   = RGB(15, 19, 29);
-constexpr COLORREF kCardBg    = RGB(23, 29, 43);
-constexpr COLORREF kCardHover = RGB(34, 43, 63);
-constexpr COLORREF kBorder    = RGB(48, 60, 84);
-constexpr COLORREF kDivider   = RGB(36, 46, 66);
-constexpr COLORREF kTextMain  = RGB(242, 247, 255);
-constexpr COLORREF kTextMuted = RGB(148, 166, 194);
-constexpr COLORREF kAccent    = RGB(86, 196, 255);
-constexpr COLORREF kAccentBg  = RGB(30, 126, 208);
-constexpr COLORREF kAccentHov = RGB(46, 148, 232);
-constexpr COLORREF kSuccess   = RGB(88, 224, 152);
+// Official Total Black / macOS installer palette
+constexpr COLORREF kBgColor   = RGB(0, 0, 0);
+constexpr COLORREF kCardBg    = RGB(17, 17, 20);
+constexpr COLORREF kCardHover = RGB(26, 26, 31);
+constexpr COLORREF kBorder    = RGB(42, 42, 48);
+constexpr COLORREF kDivider   = RGB(30, 30, 35);
+constexpr COLORREF kTextMain  = RGB(245, 245, 247);
+constexpr COLORREF kTextMuted = RGB(142, 142, 150);
+constexpr COLORREF kAccent    = RGB(48, 209, 88);
+constexpr COLORREF kAccentBg  = RGB(36, 156, 68);
+constexpr COLORREF kAccentHov = RGB(48, 186, 84);
+constexpr COLORREF kSuccess   = RGB(48, 209, 88);
+
+static const wchar_t kLicenseText[] =
+    L"ЛИЦЕНЗИОННОЕ СОГЛАШЕНИЕ DESKTOPSNOW (MIT LICENSE)\r\n"
+    L"Copyright (c) 2026 DekSide\r\n"
+    L"\r\n"
+    L"Настоящим предоставляется бесплатная неисключительная лицензия любому лицу, "
+    L"получившему копию программного обеспечения DesktopSnow и сопутствующей документации.\r\n"
+    L"\r\n"
+    L"1. Разрешается использовать, копировать, изменять, объединять, публиковать и распространять "
+    L"копии программы с сохранением уведомления об авторских правах DekSide.\r\n"
+    L"2. Приложение работает локально в пространстве пользователя и не требует прав администратора.\r\n"
+    L"3. Сетевые запросы выполняются только к открытым API (Open-Meteo / wttr.in для погоды, "
+    L"lrclib.net для текста песен, api.github.com для проверки обновлений, ЦБ РФ для курса USD/RUB).\r\n"
+    L"4. Программа предоставляется «КАК ЕСТЬ» (AS IS), без каких-либо явных или подразумеваемых гарантий. "
+    L"Правообладатель не несёт ответственности за любой прямой или косвенный ущерб.\r\n"
+    L"\r\n"
+    L"Устанавливая галочку ниже и продолжая установку, вы принимаете условия соглашения.";
 
 enum HitId : int {
     HIT_NONE = 0,
     HIT_BROWSE,
+    HIT_CHK_ACCEPT,
     HIT_CHK_DESKTOP,
     HIT_CHK_STARTMENU,
     HIT_CHK_AUTOSTART,
     HIT_CHK_LAUNCH,
+    HIT_BACK,
     HIT_INSTALL,
     HIT_CANCEL
 };
@@ -57,7 +78,10 @@ struct HitBox {
 struct SetupState {
     HWND hwnd = nullptr;
     HWND editPath = nullptr;
+    HWND editLicense = nullptr;
     HINSTANCE hInst = nullptr;
+    int step = 0; // 0 = Welcome & License, 1 = Path & Options, 2 = Done
+    bool licenseAccepted = false;
     bool mkDesktop = true;
     bool mkStart = true;
     bool autostart = false;
@@ -65,11 +89,11 @@ struct SetupState {
     bool installing = false;
     bool installedOk = false;
     float progress = 0.0f;
-    wchar_t status[160] = L"Готово к установке · не требует прав администратора";
+    wchar_t status[160] = L"Издатель: DekSide · Установка не требует прав администратора";
     wchar_t installedExe[MAX_PATH] = {};
     int hoverId = HIT_NONE;
     int hitCount = 0;
-    HitBox hits[12] = {};
+    HitBox hits[16] = {};
     HFONT fTitle = nullptr;
     HFONT fSub = nullptr;
     HFONT fSec = nullptr;
@@ -374,7 +398,7 @@ HFONT MakeFont(int height, int weight) {
 }
 
 void AddHit(int x0, int y0, int x1, int y1, HitId id) {
-    if (g_ui.hitCount >= 12) return;
+    if (g_ui.hitCount >= 16) return;
     g_ui.hits[g_ui.hitCount++] = { { x0, y0, x1, y1 }, id };
 }
 
@@ -437,79 +461,105 @@ void PaintSetup(HDC hdc, HWND hwnd) {
     const int pad = 24;
     const int cw = W - pad * 2;
 
-    // Header banner with crisp 48x48 snowflake app icon
-    HBRUSH hb = CreateSolidBrush(RGB(20, 27, 42));
-    HPEN hp = CreatePen(PS_SOLID, 1, kDivider);
+    // Header banner with crisp 48x48 macOS squircle app icon + step pills!
+    HBRUSH hb = CreateSolidBrush(kCardBg);
+    HPEN hp = CreatePen(PS_SOLID, 1, kBorder);
     HGDIOBJ ob = SelectObject(mem, hb), op = SelectObject(mem, hp);
     RoundRect(mem, pad, 16, pad + cw, 82, 14, 14);
     SelectObject(mem, ob); SelectObject(mem, op);
     DeleteObject(hb); DeleteObject(hp);
 
-    HICON hIco = static_cast<HICON>(LoadImageW(g_ui.hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, 44, 44, LR_DEFAULTCOLOR));
+    HICON hIco = static_cast<HICON>(LoadImageW(g_ui.hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, 46, 46, LR_DEFAULTCOLOR));
     if (hIco) {
-        DrawIconEx(mem, pad + 14, 27, hIco, 44, 44, 0, nullptr, DI_NORMAL);
+        DrawIconEx(mem, pad + 13, 26, hIco, 46, 46, 0, nullptr, DI_NORMAL);
         DestroyIcon(hIco);
     }
 
     SetBkMode(mem, TRANSPARENT);
     SelectObject(mem, g_ui.fTitle);
     SetTextColor(mem, kTextMain);
-    RECT rT = { pad + 70, 23, pad + cw - 14, 51 };
+    RECT rT = { pad + 72, 22, pad + cw - 120, 50 };
     DrawTextW(mem, L"DesktopSnow", -1, &rT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     SelectObject(mem, g_ui.fSub);
     SetTextColor(mem, kTextMuted);
-    RECT rS = { pad + 70, 49, pad + cw - 14, 70 };
-    DrawTextW(mem, L"Установщик v2.2 · снег, сезоны, Dynamic Island, 19 чиби и Т9", -1, &rS, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    RECT rS = { pad + 72, 49, pad + cw - 14, 70 };
+    DrawTextW(mem, L"Официальный установщик v" DS_VERSION_W L" · DekSide · Dynamic Island и сезоны", -1, &rS, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    // Install folder label
+    // Step indicator dots (1: Лицензия · 2: Параметры · 3: Готово)
+    const int curStep = g_ui.installedOk ? 2 : g_ui.step;
     SelectObject(mem, g_ui.fSec);
-    SetTextColor(mem, kTextMuted);
-    RECT rL = { pad, 98, pad + cw, 114 };
-    DrawTextW(mem, L"ПАПКА УСТАНОВКИ", -1, &rL, DT_LEFT | DT_SINGLELINE);
+    SetTextColor(mem, kAccent);
+    RECT rStep = { pad + cw - 116, 28, pad + cw - 16, 46 };
+    const wchar_t* stepLbl = (curStep == 0) ? L"ШАГ 1 ИЗ 3" : (curStep == 1 ? L"ШАГ 2 ИЗ 3" : L"ГОТОВО");
+    DrawTextW(mem, stepLbl, -1, &rStep, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
-    // Path edit frame + Browse button (actual EDIT sits inside x=26..388, y=120..146)
-    HBRUSH eb = CreateSolidBrush(kCardBg);
-    HPEN ep = CreatePen(PS_SOLID, 1, kBorder);
-    ob = SelectObject(mem, eb); op = SelectObject(mem, ep);
-    RoundRect(mem, pad, 118, pad + cw - 104, 150, 8, 8);
-    SelectObject(mem, ob); SelectObject(mem, op);
-    DeleteObject(eb); DeleteObject(ep);
+    if (g_ui.step == 0 && !g_ui.installedOk) {
+        // === STEP 1: OFFICIAL LICENSE AGREEMENT ===
+        SelectObject(mem, g_ui.fSec);
+        SetTextColor(mem, kTextMuted);
+        RECT rL = { pad, 98, pad + cw, 114 };
+        DrawTextW(mem, L"ЛИЦЕНЗИОННОЕ СОГЛАШЕНИЕ (MIT LICENSE)", -1, &rL, DT_LEFT | DT_SINGLELINE);
 
-    int brX = pad + cw - 96;
-    bool brHov = (g_ui.hoverId == HIT_BROWSE);
-    HBRUSH bb = CreateSolidBrush(brHov ? kCardHover : kCardBg);
-    HPEN bp = CreatePen(PS_SOLID, 1, brHov ? RGB(92, 118, 160) : kBorder);
-    ob = SelectObject(mem, bb); op = SelectObject(mem, bp);
-    RoundRect(mem, brX, 118, pad + cw, 150, 8, 8);
-    SelectObject(mem, ob); SelectObject(mem, op);
-    DeleteObject(bb); DeleteObject(bp);
-    SelectObject(mem, g_ui.fUi); SetTextColor(mem, kTextMain);
-    RECT rBr = { brX, 118, pad + cw, 150 };
-    DrawTextW(mem, L"Обзор...", -1, &rBr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    AddHit(brX, 118, pad + cw, 150, HIT_BROWSE);
+        HBRUSH eb = CreateSolidBrush(kCardBg);
+        HPEN ep = CreatePen(PS_SOLID, 1, kBorder);
+        ob = SelectObject(mem, eb); op = SelectObject(mem, ep);
+        RoundRect(mem, pad, 118, pad + cw, 304, 12, 12);
+        SelectObject(mem, ob); SelectObject(mem, op);
+        DeleteObject(eb); DeleteObject(ep);
 
-    // 4 modern option cards
-    int oy = 166;
-    DrawCheckRow(mem, pad, oy, cw, 40,
-                 L"Создать иконку на рабочем столе",
-                 L"Отдельный ярлык DesktopSnow с фирменной иконкой снежинки",
-                 g_ui.mkDesktop, HIT_CHK_DESKTOP);
-    oy += 46;
-    DrawCheckRow(mem, pad, oy, cw, 40,
-                 L"Добавить в меню «Пуск»",
-                 L"Ярлык приложения и быстрое удаление через Windows",
-                 g_ui.mkStart, HIT_CHK_STARTMENU);
-    oy += 46;
-    DrawCheckRow(mem, pad, oy, cw, 40,
-                 L"Запускать вместе с Windows",
-                 L"Автоматический запуск в трее при входе в систему",
-                 g_ui.autostart, HIT_CHK_AUTOSTART);
-    oy += 46;
-    DrawCheckRow(mem, pad, oy, cw, 40,
-                 L"Запустить DesktopSnow после установки",
-                 L"Сразу покажет иконку снежинки в трее и Dynamic Island",
-                 g_ui.launchAfter, HIT_CHK_LAUNCH);
+        DrawCheckRow(mem, pad, 314, cw, 40,
+                     L"Я принимаю условия лицензионного соглашения",
+                     L"Подтвердите согласие с MIT License (DekSide) для продолжения",
+                     g_ui.licenseAccepted, HIT_CHK_ACCEPT);
+    } else {
+        // === STEP 2/3: PATH, OPTIONS & COMPLETE ===
+        SelectObject(mem, g_ui.fSec);
+        SetTextColor(mem, kTextMuted);
+        RECT rL = { pad, 98, pad + cw, 114 };
+        DrawTextW(mem, L"ПАПКА УСТАНОВКИ", -1, &rL, DT_LEFT | DT_SINGLELINE);
+
+        HBRUSH eb = CreateSolidBrush(kCardBg);
+        HPEN ep = CreatePen(PS_SOLID, 1, kBorder);
+        ob = SelectObject(mem, eb); op = SelectObject(mem, ep);
+        RoundRect(mem, pad, 118, pad + cw - 104, 150, 8, 8);
+        SelectObject(mem, ob); SelectObject(mem, op);
+        DeleteObject(eb); DeleteObject(ep);
+
+        int brX = pad + cw - 96;
+        bool brHov = (g_ui.hoverId == HIT_BROWSE);
+        HBRUSH bb = CreateSolidBrush(brHov ? kCardHover : kCardBg);
+        HPEN bp = CreatePen(PS_SOLID, 1, brHov ? RGB(92, 92, 102) : kBorder);
+        ob = SelectObject(mem, bb); op = SelectObject(mem, bp);
+        RoundRect(mem, brX, 118, pad + cw, 150, 8, 8);
+        SelectObject(mem, ob); SelectObject(mem, op);
+        DeleteObject(bb); DeleteObject(bp);
+        SelectObject(mem, g_ui.fUi); SetTextColor(mem, kTextMain);
+        RECT rBr = { brX, 118, pad + cw, 150 };
+        DrawTextW(mem, L"Обзор...", -1, &rBr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        AddHit(brX, 118, pad + cw, 150, HIT_BROWSE);
+
+        int oy = 166;
+        DrawCheckRow(mem, pad, oy, cw, 40,
+                     L"Создать иконку на рабочем столе",
+                     L"Отдельный ярлык DesktopSnow с новой иконкой Dynamic Island",
+                     g_ui.mkDesktop, HIT_CHK_DESKTOP);
+        oy += 46;
+        DrawCheckRow(mem, pad, oy, cw, 40,
+                     L"Добавить в меню «Пуск»",
+                     L"Ярлык приложения и официальное удаление через Windows",
+                     g_ui.mkStart, HIT_CHK_STARTMENU);
+        oy += 46;
+        DrawCheckRow(mem, pad, oy, cw, 40,
+                     L"Запускать вместе с Windows",
+                     L"Тихий автозапуск в системном трее при входе",
+                     g_ui.autostart, HIT_CHK_AUTOSTART);
+        oy += 46;
+        DrawCheckRow(mem, pad, oy, cw, 40,
+                     L"Запустить DesktopSnow после установки",
+                     L"Сразу откроет Dynamic Island и сезонные осадки",
+                     g_ui.launchAfter, HIT_CHK_LAUNCH);
+    }
 
     // Status + Progress bar
     int sy = 362;
@@ -546,19 +596,42 @@ void PaintSetup(HDC hdc, HWND hwnd) {
     int canX = pad + cw - canW;
     int insX = canX - 10 - insW;
 
-    // Install / Done button
-    bool insHov = (g_ui.hoverId == HIT_INSTALL);
-    HBRUSH ib = CreateSolidBrush(g_ui.installedOk ? RGB(42, 152, 98) : (insHov ? kAccentHov : kAccentBg));
-    HPEN ip = CreatePen(PS_SOLID, 1, g_ui.installedOk ? kSuccess : kAccent);
+    // Primary Action button (Далее / Установить / Готово)
+    bool primaryEnabled = (g_ui.step == 0 ? g_ui.licenseAccepted : !g_ui.installing);
+    bool insHov = (g_ui.hoverId == HIT_INSTALL && primaryEnabled);
+    COLORREF pBg = !primaryEnabled ? RGB(34, 34, 40)
+                 : g_ui.installedOk ? RGB(36, 156, 68)
+                 : (insHov ? kAccentHov : kAccentBg);
+    COLORREF pBd = !primaryEnabled ? kBorder : kAccent;
+    HBRUSH ib = CreateSolidBrush(pBg);
+    HPEN ip = CreatePen(PS_SOLID, 1, pBd);
     ob = SelectObject(mem, ib); op = SelectObject(mem, ip);
     RoundRect(mem, insX, fy, insX + insW, fy + fh, 10, 10);
     SelectObject(mem, ob); SelectObject(mem, op);
     DeleteObject(ib); DeleteObject(ip);
-    SelectObject(mem, g_ui.fBtn); SetTextColor(mem, RGB(255, 255, 255));
+    SelectObject(mem, g_ui.fBtn); SetTextColor(mem, primaryEnabled ? RGB(255, 255, 255) : kTextMuted);
     RECT rIn = { insX, fy, insX + insW, fy + fh };
-    DrawTextW(mem, g_ui.installedOk ? L"Готово" : (g_ui.installing ? L"Установка..." : L"Установить"),
-              -1, &rIn, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    if (!g_ui.installing) AddHit(insX, fy, insX + insW, fy + fh, HIT_INSTALL);
+    const wchar_t* pTxt = g_ui.installedOk ? L"Готово"
+                        : g_ui.installing ? L"Установка..."
+                        : (g_ui.step == 0 ? L"Далее" : L"Установить");
+    DrawTextW(mem, pTxt, -1, &rIn, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    if (primaryEnabled) AddHit(insX, fy, insX + insW, fy + fh, HIT_INSTALL);
+
+    // Optional Back button on step 1
+    if (g_ui.step == 1 && !g_ui.installedOk && !g_ui.installing) {
+        int bkW = 92, bkX = insX - 10 - bkW;
+        bool bkHov = (g_ui.hoverId == HIT_BACK);
+        HBRUSH bb2 = CreateSolidBrush(bkHov ? kCardHover : kCardBg);
+        HPEN bp2 = CreatePen(PS_SOLID, 1, kBorder);
+        ob = SelectObject(mem, bb2); op = SelectObject(mem, bp2);
+        RoundRect(mem, bkX, fy, bkX + bkW, fy + fh, 10, 10);
+        SelectObject(mem, ob); SelectObject(mem, op);
+        DeleteObject(bb2); DeleteObject(bp2);
+        SelectObject(mem, g_ui.fUi); SetTextColor(mem, kTextMain);
+        RECT rBk = { bkX, fy, bkX + bkW, fy + fh };
+        DrawTextW(mem, L"Назад", -1, &rBk, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        AddHit(bkX, fy, bkX + bkW, fy + fh, HIT_BACK);
+    }
 
     // Cancel / Close button
     bool canHov = (g_ui.hoverId == HIT_CANCEL);
@@ -636,15 +709,21 @@ LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         GetClientRect(hwnd, &cli);
         int editW = cli.right - 24 * 2 - 104 - 16;
         g_ui.editPath = CreateWindowExW(0, L"EDIT", defDir,
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+            WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
             32, 124, editW, 20, hwnd, nullptr, g_ui.hInst, nullptr);
         SendMessageW(g_ui.editPath, WM_SETFONT, reinterpret_cast<WPARAM>(g_ui.fUi), TRUE);
+
+        g_ui.editLicense = CreateWindowExW(0, L"EDIT", kLicenseText,
+            WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY,
+            34, 128, cli.right - 68, 166, hwnd, nullptr, g_ui.hInst, nullptr);
+        SendMessageW(g_ui.editLicense, WM_SETFONT, reinterpret_cast<WPARAM>(g_ui.fSmall), TRUE);
         return 0;
     }
 
     case WM_ERASEBKGND:
         return 1;
 
+    case WM_CTLCOLORSTATIC:
     case WM_CTLCOLOREDIT: {
         HDC hdc = reinterpret_cast<HDC>(wParam);
         SetTextColor(hdc, kTextMain);
@@ -687,13 +766,32 @@ LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     if (BrowseFolder(hwnd, picked, MAX_PATH)) SetWindowTextW(g_ui.editPath, picked);
                 }
                 break;
+            case HIT_CHK_ACCEPT:
+                g_ui.licenseAccepted = !g_ui.licenseAccepted;
+                InvalidateRect(hwnd, nullptr, FALSE);
+                break;
             case HIT_CHK_DESKTOP:   if (!g_ui.installedOk) { g_ui.mkDesktop = !g_ui.mkDesktop; InvalidateRect(hwnd, nullptr, FALSE); } break;
             case HIT_CHK_STARTMENU: if (!g_ui.installedOk) { g_ui.mkStart = !g_ui.mkStart; InvalidateRect(hwnd, nullptr, FALSE); } break;
             case HIT_CHK_AUTOSTART: if (!g_ui.installedOk) { g_ui.autostart = !g_ui.autostart; InvalidateRect(hwnd, nullptr, FALSE); } break;
             case HIT_CHK_LAUNCH:    if (!g_ui.installedOk) { g_ui.launchAfter = !g_ui.launchAfter; InvalidateRect(hwnd, nullptr, FALSE); } break;
+            case HIT_BACK:
+                if (g_ui.step == 1 && !g_ui.installing && !g_ui.installedOk) {
+                    g_ui.step = 0;
+                    ShowWindow(g_ui.editPath, SW_HIDE);
+                    ShowWindow(g_ui.editLicense, SW_SHOW);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+                break;
             case HIT_INSTALL:
                 if (g_ui.installedOk) DestroyWindow(hwnd);
-                else if (!g_ui.installing) RunGuiInstall(hwnd);
+                else if (g_ui.step == 0 && g_ui.licenseAccepted) {
+                    g_ui.step = 1;
+                    ShowWindow(g_ui.editLicense, SW_HIDE);
+                    ShowWindow(g_ui.editPath, SW_SHOW);
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                } else if (g_ui.step == 1 && !g_ui.installing) {
+                    RunGuiInstall(hwnd);
+                }
                 break;
             case HIT_CANCEL:
                 DestroyWindow(hwnd);

@@ -686,6 +686,15 @@ void SnowSim::AddWindowSnow(int pileIdx, int bin, int amountFixed) {
     deposit(bin, w1);
     deposit(b2, w2);
 
+    // Subtle post-landing micro-puff / frost glint on settled window snow!
+    if ((NextRand() % 7u) == 0u && bin >= 0 && bin < p.binCount) {
+        float lx = static_cast<float>(p.rect.left + bin * kBinWidth);
+        float ly = static_cast<float>(p.rect.top) - static_cast<float>(p.heights[bin]) / kHeightScale - 1.0f;
+        uint8_t kind = (m_season == Season::Winter) ? 3 : 0;
+        SpawnParticle(lx, ly, RandRange(-18.0f, 18.0f) * m_dpiScale, RandRange(-24.0f, -8.0f) * m_dpiScale,
+                      RandRange(0.28f, 0.52f), 2, 195, kind, static_cast<uint8_t>(NextRand() & 3u));
+    }
+
     // Local smoothing for natural pillow curve
     int sL = ClampInt(bin - 3, 0, p.binCount - 2);
     int sR = ClampInt(bin + 3, 0, p.binCount - 2);
@@ -725,6 +734,15 @@ void SnowSim::AddGroundSnow(int bin, int amountFixed) {
         int v = static_cast<int>(m_groundSnow[b]) + add;
         if (v > maxH) v = maxH;
         m_groundSnow[b] = static_cast<uint16_t>(v);
+    }
+
+    // Subtle post-landing micro-puff / leaf settle sparkle on ground!
+    if ((NextRand() % 8u) == 0u && bin >= 0 && bin < m_groundBins) {
+        float gx = static_cast<float>(bin * kBinWidth);
+        float gy = static_cast<float>(m_groundY) - static_cast<float>(m_groundSnow[bin]) / kHeightScale - 1.0f;
+        uint8_t kind = (m_season == Season::Winter) ? 3 : 0;
+        SpawnParticle(gx, gy, RandRange(-22.0f, 22.0f) * m_dpiScale, RandRange(-26.0f, -8.0f) * m_dpiScale,
+                      RandRange(0.30f, 0.56f), 2, 190, kind, static_cast<uint8_t>(NextRand() & 3u));
     }
 
     int sL = ClampInt(bin - 5, 0, m_groundBins - 2);

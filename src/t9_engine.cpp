@@ -163,6 +163,71 @@ const TypoEntry kTypos[] = {
     { L"втечение",  L"в течение" },
     { L"втечении",  L"в течение" },
     { L"изза",      L"из-за" },
+    { L"изпод",     L"из-под" },
+    { L"вопервых",  L"во-первых" },
+    { L"вовторых",  L"во-вторых" },
+    { L"втретьих",  L"в-третьих" },
+    { L"помоему",   L"по-моему" },
+    { L"потвоему",  L"по-твоему" },
+    { L"понашему",  L"по-нашему" },
+    { L"полюбому",  L"по-любому" },
+    { L"походу",    L"по ходу" },
+    { L"всёравно",  L"всё равно" },
+    { L"всеравно",  L"всё равно" },
+    { L"кактотак",  L"как-то так" },
+    { L"доброеутро",L"доброе утро" },
+    { L"немогу",    L"не могу" },
+    { L"нехочу",    L"не хочу" },
+    { L"небуду",    L"не буду" },
+    { L"незнал",    L"не знал" },
+    { L"помойму",   L"по-моему" },
+    { L"сичас",     L"сейчас" },
+    { L"щастливо",  L"счастливо" },
+    { L"паралельно",L"параллельно" },
+    { L"коментарий",L"комментарий" },
+    { L"экспириенс",L"опыт" },
+    { L"вобщем",    L"в общем" },
+    { L"какдела",   L"как дела" },
+    { L"спокойнойночи", L"спокойной ночи" },
+    { L"dont",      L"don't" },
+    { L"cant",      L"can't" },
+    { L"wont",      L"won't" },
+    { L"didnt",     L"didn't" },
+    { L"doesnt",    L"doesn't" },
+    { L"isnt",      L"isn't" },
+    { L"arent",     L"aren't" },
+    { L"wasnt",     L"wasn't" },
+    { L"werent",    L"weren't" },
+    { L"havent",    L"haven't" },
+    { L"hasnt",     L"hasn't" },
+    { L"wouldnt",   L"wouldn't" },
+    { L"couldnt",   L"couldn't" },
+    { L"shouldnt",  L"shouldn't" },
+    { L"thats",     L"that's" },
+    { L"whats",     L"what's" },
+    { L"youre",     L"you're" },
+    { L"theyre",    L"they're" },
+    { L"weve",      L"we've" },
+    { L"ive",       L"I've" },
+    { L"im",        L"I'm" },
+    { L"ill",       L"I'll" },
+    { L"idk",       L"I don't know" },
+    { L"tbh",       L"to be honest" },
+    { L"btw",       L"by the way" },
+    { L"brb",       L"be right back" },
+    { L"omw",       L"on my way" },
+    { L"imo",       L"in my opinion" },
+    { L"fyi",       L"for your info" },
+    { L"np",        L"no problem" },
+    { L"ty",        L"thank you" },
+    { L"gm",        L"good morning" },
+    { L"gn",        L"good night" },
+    { L"sry",       L"sorry" },
+    { L"rn",        L"right now" },
+    { L"tho",       L"though" },
+    { L"gonna",     L"going to" },
+    { L"wanna",     L"want to" },
+    { L"gotta",     L"got to" },
     { L"поэтому",   L"поэтому" },
     { L"прийду",    L"приду" },
     { L"будущий",   L"будущий" },
@@ -650,6 +715,39 @@ void T9Engine::Suggest(const wchar_t* word, T9Suggestions* out) const {
         lstrcpynW(fixedCase, low, 40);
         fixedCase[0] = UpperChar(fixedCase[0]);
         PushUnique(out, fixedCase, false);
+    }
+
+    // 0b. Collapse stretched repeated letters ("привееет" -> "привет", "хорошшо" -> "хорошо")
+    if (len >= 4) {
+        wchar_t squashed[32] = {};
+        int sq = 0;
+        for (int i = 0; low[i] && sq < 30; ++i) {
+            if (sq >= 2 && low[i] == squashed[sq - 1] && low[i] == squashed[sq - 2]) continue;
+            squashed[sq++] = low[i];
+        }
+        squashed[sq] = 0;
+        if (sq < len && ExactInDict(squashed)) {
+            wchar_t tmp[40] = {};
+            lstrcpynW(tmp, squashed, 40);
+            ApplyCasePattern(word, tmp);
+            PushUnique(out, tmp, false);
+        }
+        // Also collapse double letters into single if double is not in dict ("приввет" -> "привет")
+        if (!ExactInDict(low)) {
+            wchar_t dedup[32] = {};
+            int dq = 0;
+            for (int i = 0; low[i] && dq < 30; ++i) {
+                if (dq >= 1 && low[i] == dedup[dq - 1]) continue;
+                dedup[dq++] = low[i];
+            }
+            dedup[dq] = 0;
+            if (dq < len && ExactInDict(dedup)) {
+                wchar_t tmp[40] = {};
+                lstrcpynW(tmp, dedup, 40);
+                ApplyCasePattern(word, tmp);
+                PushUnique(out, tmp, false);
+            }
+        }
     }
 
     // 1. Check explicit common typo / shorthand / phrase table first

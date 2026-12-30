@@ -11,6 +11,12 @@ struct WeatherDay {
     float maxC = 0.0f;
 };
 
+struct WeatherHour {
+    int hour = 0;
+    int weatherCode = 0;
+    float tempC = 0.0f;
+};
+
 struct WeatherSnapshot {
     bool hasData = false;
     bool loading = false;
@@ -22,9 +28,20 @@ struct WeatherSnapshot {
     float tempC = 0.0f;
     float feelsLikeC = 0.0f;
     float windKmh = 0.0f;
+    int windDirDeg = 0;
     int humidityPct = 0;
+    int pressureMmHg = 760;
+    float uvIndex = 0.0f;
+    float precipMm = 0.0f;
+    int precipProbPct = 0;
     int weatherCode = 0;
     wchar_t conditionText[48] = {};
+    wchar_t sunrise[8] = L"07:00";
+    wchar_t sunset[8] = L"19:00";
+    wchar_t updatedAt[8] = {};
+
+    int hourlyCount = 0;
+    WeatherHour hourly[4] = {};
 
     int dayCount = 0;
     WeatherDay days[7] = {};

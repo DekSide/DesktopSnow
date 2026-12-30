@@ -1,4 +1,5 @@
 #include "types.h"
+#include "version.h"
 #include "window_tracker.h"
 #include "snow_sim.h"
 #include "renderer.h"
@@ -203,8 +204,8 @@ void LoadSettings(ds::AppSettings& s) {
     s.vinylMode = readDword(L"VinylMode", 0) != 0;
     s.hotkeysEnabled = readDword(L"HotkeysEnabled", 1) != 0;
     s.pomodoroMinutes = ds::ClampInt(static_cast<int>(readDword(L"PomodoroMinutes", 25)), 1, 90);
-    s.islandOpacity = ds::ClampInt(static_cast<int>(readDword(L"IslandOpacity", 28)), 10, 85);
-    s.theme = static_cast<ds::IslandTheme>(ds::ClampInt(static_cast<int>(readDword(L"IslandTheme", 0)), 0, ds::kThemeCount - 1));
+    s.islandOpacity = ds::ClampInt(static_cast<int>(readDword(L"IslandOpacity", 100)), 10, 100);
+    s.theme = static_cast<ds::IslandTheme>(ds::ClampInt(static_cast<int>(readDword(L"IslandTheme", static_cast<DWORD>(ds::IslandTheme::Obsidian))), 0, ds::kThemeCount - 1));
     s.chibi = static_cast<ds::ChibiType>(ds::ClampInt(static_cast<int>(readDword(L"Chibi", 0)), 0, ds::kChibiCount - 1));
     s.t9Enabled = readDword(L"T9Enabled", 0) != 0;
     s.showLayoutCapsInd = readDword(L"ShowLayoutCapsInd", 1) != 0;
@@ -224,9 +225,20 @@ void LoadSettings(ds::AppSettings& s) {
     s.focusTodayDay = static_cast<int>(readDword(L"FocusTodayDay", 0));
     s.focusTodayCycles = static_cast<int>(readDword(L"FocusTodayCycles", 0));
     s.focusTodayMinutes = static_cast<int>(readDword(L"FocusTodayMinutes", 0));
-    s.chibiFriendshipXp = ds::ClampInt(static_cast<int>(readDword(L"ChibiFriendshipXp", 0)), 0, 100000);
-    s.chibiCompanionMinutes = ds::ClampInt(static_cast<int>(readDword(L"ChibiCompanionMin", 0)), 0, 10000000);
+    for (int i = 0; i < ds::kChibiCount; ++i) {
+        wchar_t kXp[24] = {}, kMn[24] = {};
+        swprintf_s(kXp, L"ChibiXp_%d", i);
+        swprintf_s(kMn, L"ChibiMin_%d", i);
+        s.heroXp[i] = ds::ClampInt(static_cast<int>(readDword(kXp, 0)), 0, 100000);
+        s.heroMin[i] = ds::ClampInt(static_cast<int>(readDword(kMn, 0)), 0, 10000000);
+    }
+    {
+        int curIdx = ds::ClampInt(static_cast<int>(s.chibi), 0, ds::kChibiCount - 1);
+        s.chibiFriendshipXp = s.heroXp[curIdx];
+        s.chibiCompanionMinutes = s.heroMin[curIdx];
+    }
     s.cursorHugEnabled = readDword(L"CursorHugEnabled", 1) != 0;
+    s.notchMode = readDword(L"NotchMode", 0) != 0;
     s.profile = static_cast<ds::AppProfile>(ds::ClampInt(static_cast<int>(readDword(L"Profile", 0)), 0, 3));
     s.weatherOverride = static_cast<ds::WeatherOverride>(ds::ClampInt(static_cast<int>(readDword(L"WeatherOverride", 0)), 0, ds::kWeatherOverrideCount - 1));
     s.lyricOffsetMs = ds::ClampInt(static_cast<int>(readDword(L"LyricOffsetMs", 3000)) - 3000, -3000, 3000);
@@ -286,9 +298,17 @@ void SaveSettings(const ds::AppSettings& s) {
     writeDword(L"FocusTodayDay", static_cast<DWORD>(s.focusTodayDay));
     writeDword(L"FocusTodayCycles", static_cast<DWORD>(s.focusTodayCycles));
     writeDword(L"FocusTodayMinutes", static_cast<DWORD>(s.focusTodayMinutes));
+    for (int i = 0; i < ds::kChibiCount; ++i) {
+        wchar_t kXp[24] = {}, kMn[24] = {};
+        swprintf_s(kXp, L"ChibiXp_%d", i);
+        swprintf_s(kMn, L"ChibiMin_%d", i);
+        writeDword(kXp, static_cast<DWORD>(s.heroXp[i]));
+        writeDword(kMn, static_cast<DWORD>(s.heroMin[i]));
+    }
     writeDword(L"ChibiFriendshipXp", static_cast<DWORD>(s.chibiFriendshipXp));
     writeDword(L"ChibiCompanionMin", static_cast<DWORD>(s.chibiCompanionMinutes));
     writeDword(L"CursorHugEnabled", s.cursorHugEnabled ? 1u : 0u);
+    writeDword(L"NotchMode", s.notchMode ? 1u : 0u);
     writeDword(L"Profile", static_cast<DWORD>(s.profile));
     writeDword(L"WeatherOverride", static_cast<DWORD>(s.weatherOverride));
     writeDword(L"LyricOffsetMs", static_cast<DWORD>(ds::ClampInt(s.lyricOffsetMs, -3000, 3000) + 3000));
@@ -497,6 +517,7 @@ void SyncIslandExtra(AppState& app) {
                                app.settings.chibiFriendshipXp);
     app.island.SetAudioVisualOptions(app.settings.musicVisualizerEnabled, app.settings.extendedEqEnabled, app.settings.nightTintEnabled);
     app.island.SetCursorHugEnabled(app.settings.cursorHugEnabled);
+    app.island.SetNotchMode(app.settings.notchMode);
     app.island.SetCompanionMinutes(app.settings.chibiCompanionMinutes);
     app.island.SetFocusStats(app.settings.focusTodayCycles, app.settings.focusTodayMinutes);
     if (app.settings.usdRubRate > 1.0f) {
@@ -648,7 +669,7 @@ bool ImportBackup(HWND owner, AppState& app) {
     int fps = readInt("fps=", 30);
     app.settings.targetFps = (fps == 24 || fps == 60) ? fps : 30;
     app.settings.theme = static_cast<ds::IslandTheme>(ds::ClampInt(readInt("theme=", 0), 0, ds::kThemeCount - 1));
-    app.settings.islandOpacity = ds::ClampInt(readInt("opacity=", 28), 10, 85);
+    app.settings.islandOpacity = ds::ClampInt(readInt("opacity=", 100), 10, 100);
     app.settings.chibi = static_cast<ds::ChibiType>(ds::ClampInt(readInt("chibi=", 0), 0, ds::kChibiCount - 1));
     app.settings.t9Enabled = readInt("t9=", 0) != 0;
     app.settings.chibiFriendshipXp = ds::ClampInt(readInt("xp=", 0), 0, 100000);
@@ -730,21 +751,58 @@ DWORD WINAPI FetchUsdRubProc(LPVOID param) {
     return 0;
 }
 
+static int g_updateRemoteMaj = 0, g_updateRemoteMin = 0, g_updateRemotePat = 0;
+
+static bool ParseSemverTag(const char* tag, int& maj, int& min, int& pat) {
+    maj = min = pat = 0;
+    if (!tag || !tag[0]) return false;
+    const char* p = tag;
+    if (*p == 'v' || *p == 'V') ++p;
+    int got = sscanf_s(p, "%d.%d.%d", &maj, &min, &pat);
+    return got >= 2;
+}
+
 DWORD WINAPI CheckUpdateProc(LPVOID param) {
     HWND target = static_cast<HWND>(param);
-    HINTERNET hSess = WinHttpOpen(L"DesktopSnow/2.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
-    int code = 0; // 0=offline/none, 1=up-to-date
+    HINTERNET hSess = WinHttpOpen(DS_USER_AGENT_W, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    int code = 0; // 0=offline/error, 1=up-to-date, 2=update available
+    g_updateRemoteMaj = g_updateRemoteMin = g_updateRemotePat = 0;
     if (hSess) {
-        WinHttpSetTimeouts(hSess, 3500, 3500, 3500, 4500);
+        WinHttpSetTimeouts(hSess, 4000, 4000, 4000, 5000);
         HINTERNET hConn = WinHttpConnect(hSess, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
         if (hConn) {
             HINTERNET hReq = WinHttpOpenRequest(hConn, L"GET", L"/repos/DekSide/DesktopSnow/releases/latest",
                                                 nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE);
-            if (hReq && WinHttpSendRequest(hReq, L"User-Agent: DesktopSnow/2.2\r\n", static_cast<DWORD>(-1), nullptr, 0, 0, 0) &&
+            if (hReq && WinHttpSendRequest(hReq, L"User-Agent: " DS_USER_AGENT_W L"\r\nAccept: application/vnd.github+json\r\n",
+                                           static_cast<DWORD>(-1), nullptr, 0, 0, 0) &&
                 WinHttpReceiveResponse(hReq, nullptr)) {
                 DWORD status = 0, sz = sizeof(status);
                 WinHttpQueryHeaders(hReq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &sz, nullptr);
-                code = (status == 200 || status == 404) ? 1 : 0;
+                if (status == 200) {
+                    char body[4096] = {};
+                    DWORD total = 0, rd = 0;
+                    while (total + 1 < sizeof(body) && WinHttpReadData(hReq, body + total, sizeof(body) - 1 - total, &rd) && rd > 0) {
+                        total += rd;
+                    }
+                    body[total] = 0;
+                    char tag[48] = {};
+                    if (ds::JsonFindStringFieldUtf8(body, "tag_name", tag, sizeof(tag))) {
+                        int rm = 0, rn = 0, rp = 0;
+                        if (ParseSemverTag(tag, rm, rn, rp)) {
+                            g_updateRemoteMaj = rm; g_updateRemoteMin = rn; g_updateRemotePat = rp;
+                            bool newer = (rm > DS_VERSION_MAJOR) ||
+                                         (rm == DS_VERSION_MAJOR && rn > DS_VERSION_MINOR) ||
+                                         (rm == DS_VERSION_MAJOR && rn == DS_VERSION_MINOR && rp > DS_VERSION_PATCH);
+                            code = newer ? 2 : 1;
+                        } else {
+                            code = 1;
+                        }
+                    } else {
+                        code = 1;
+                    }
+                } else if (status == 404) {
+                    code = 1;
+                }
             }
             if (hReq) WinHttpCloseHandle(hReq);
             WinHttpCloseHandle(hConn);
@@ -875,18 +933,50 @@ void HandleSettingsAction(void* ctx, ds::SettingsAction act, int val) {
         SaveSettings(app.settings);
         break;
     }
+    case ds::SettingsAction::SetChibi: {
+        int curIdx = ds::ClampInt(val, 0, ds::kChibiCount - 1);
+        app.settings.chibi = static_cast<ds::ChibiType>(curIdx);
+        app.settings.chibiFriendshipXp = app.settings.heroXp[curIdx];
+        app.settings.chibiCompanionMinutes = app.settings.heroMin[curIdx];
+        app.island.SetChibi(app.settings.chibi);
+        app.sim.SetActiveChibi(app.settings.chibi);
+        SyncIslandExtra(app);
+        SaveSettings(app.settings);
+        break;
+    }
     case ds::SettingsAction::RandomChibi: {
         int next = static_cast<int>(GetTickCount64() % ds::kChibiCount);
         if (next == static_cast<int>(app.settings.chibi)) next = (next + 1) % ds::kChibiCount;
         app.settings.chibi = static_cast<ds::ChibiType>(next);
+        app.settings.chibiFriendshipXp = app.settings.heroXp[next];
+        app.settings.chibiCompanionMinutes = app.settings.heroMin[next];
         app.island.SetChibi(app.settings.chibi);
         app.sim.SetActiveChibi(app.settings.chibi);
+        SyncIslandExtra(app);
         SaveSettings(app.settings);
+        break;
+    }
+    case ds::SettingsAction::DisablePrecip: {
+        app.settings.paused = !app.settings.paused;
+        if (app.settings.paused) {
+            app.sim.ClearAll();
+            POINT pt = { app.tracker.MonitorLeft(), app.tracker.MonitorTop() };
+            app.renderer.ClearAndPresentEmpty(app.hwnd, pt);
+        } else {
+            app.tracker.MarkDirty();
+        }
+        SaveSettings(app.settings);
+        app.timerNeedsReset = true;
         break;
     }
     case ds::SettingsAction::ToggleCursorHug:
         app.settings.cursorHugEnabled = !app.settings.cursorHugEnabled;
         app.island.SetCursorHugEnabled(app.settings.cursorHugEnabled);
+        SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchMode:
+        app.settings.notchMode = !app.settings.notchMode;
+        app.island.SetNotchMode(app.settings.notchMode);
         SaveSettings(app.settings);
         break;
     case ds::SettingsAction::ToggleMiniEq:
@@ -947,12 +1037,6 @@ void HandleSettingsAction(void* ctx, ds::SettingsAction act, int val) {
     case ds::SettingsAction::CheckUpdates:
         app.settingsWnd.SetUpdateStatus(L"\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0439...");
         CloseHandle(CreateThread(nullptr, 0, CheckUpdateProc, app.hwnd, 0, nullptr));
-        break;
-    case ds::SettingsAction::SetChibi:
-        app.settings.chibi = static_cast<ds::ChibiType>(val);
-        SaveSettings(app.settings);
-        app.island.SetChibi(app.settings.chibi);
-        app.sim.SetActiveChibi(app.settings.chibi);
         break;
     case ds::SettingsAction::TogglePerch:
         app.island.TogglePerch(app.tracker.Windows(), app.tracker.WindowCount());
@@ -1061,10 +1145,15 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
 
     case WM_APP_UPDATE_STATUS:
-        if (wParam == 1) {
-            app.settingsWnd.SetUpdateStatus(L"\u0423 \u0432\u0430\u0441 \u0430\u043a\u0442\u0443\u0430\u043b\u044c\u043d\u0430\u044f \u0432\u0435\u0440\u0441\u0438\u044f DesktopSnow v2.2!");
+        if (wParam == 2) {
+            wchar_t updMsg[128] = {};
+            swprintf_s(updMsg, L"\u0414\u043e\u0441\u0442\u0443\u043f\u043d\u043e \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 v%d.%d.%d! (\u0441\u0435\u0439\u0447\u0430\u0441 v" DS_VERSION_W L")",
+                       g_updateRemoteMaj, g_updateRemoteMin, g_updateRemotePat);
+            app.settingsWnd.SetUpdateStatus(updMsg);
+        } else if (wParam == 1) {
+            app.settingsWnd.SetUpdateStatus(L"\u0423 \u0432\u0430\u0441 \u0430\u043a\u0442\u0443\u0430\u043b\u044c\u043d\u0430\u044f \u0432\u0435\u0440\u0441\u0438\u044f DesktopSnow v" DS_VERSION_W L"!");
         } else {
-            app.settingsWnd.SetUpdateStatus(L"\u0423\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0430 \u0430\u043a\u0442\u0443\u0430\u043b\u044c\u043d\u0430\u044f \u0441\u0431\u043e\u0440\u043a\u0430 (\u043d\u0435\u0442 \u0441\u0435\u0442\u0438 \u0438\u043b\u0438 GitHub \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d).");
+            app.settingsWnd.SetUpdateStatus(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f (v" DS_VERSION_W L").");
         }
         return 0;
 
@@ -1183,11 +1272,11 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         case ID_OPACITY_15:
             app.settings.islandOpacity = 15; SaveSettings(app.settings); app.island.SetOpacity(15); break;
         case ID_OPACITY_28:
-            app.settings.islandOpacity = 28; SaveSettings(app.settings); app.island.SetOpacity(28); break;
+            app.settings.islandOpacity = 40; SaveSettings(app.settings); app.island.SetOpacity(40); break;
         case ID_OPACITY_45:
-            app.settings.islandOpacity = 45; SaveSettings(app.settings); app.island.SetOpacity(45); break;
+            app.settings.islandOpacity = 75; SaveSettings(app.settings); app.island.SetOpacity(75); break;
         case ID_OPACITY_65:
-            app.settings.islandOpacity = 65; SaveSettings(app.settings); app.island.SetOpacity(65); break;
+            app.settings.islandOpacity = 100; SaveSettings(app.settings); app.island.SetOpacity(100); break;
         case ID_TOGGLE_ISLAND:
             app.settings.islandEnabled = !app.settings.islandEnabled;
             SaveSettings(app.settings);
@@ -1902,16 +1991,19 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
         static uint64_t lastCompanionTickMs = nowMs;
         if (app.settings.islandEnabled && (nowMs - lastCompanionTickMs) >= 60000ULL) {
             lastCompanionTickMs = nowMs;
-            app.settings.chibiCompanionMinutes += 1;
+            int curIdx = ds::ClampInt(static_cast<int>(app.settings.chibi), 0, ds::kChibiCount - 1);
+            app.settings.heroMin[curIdx] += 1;
+            app.settings.chibiCompanionMinutes = app.settings.heroMin[curIdx];
             app.island.SetCompanionMinutes(app.settings.chibiCompanionMinutes);
-            int fLvlNow = ds::ChibiEngine::FriendshipLevelFromXp(app.settings.chibiFriendshipXp);
+            int fLvlNow = ds::ChibiEngine::FriendshipLevelFromXp(app.settings.heroXp[curIdx]);
             int xpPeriodMin = (fLvlNow >= 3) ? 4 : 5; // Lv 3+ perk: faster XP gain!
-            if ((app.settings.chibiCompanionMinutes % xpPeriodMin) == 0) {
+            if ((app.settings.heroMin[curIdx] % xpPeriodMin) == 0) {
                 app.island.AddFriendshipXp(1);
-                app.settings.chibiFriendshipXp += 1;
+                app.settings.heroXp[curIdx] += 1;
+                app.settings.chibiFriendshipXp = app.settings.heroXp[curIdx];
                 SaveSettings(app.settings);
                 SyncSettingsUi(app);
-            } else if ((app.settings.chibiCompanionMinutes % 5) == 0) {
+            } else if ((app.settings.heroMin[curIdx] % 5) == 0) {
                 SaveSettings(app.settings);
             }
         }
@@ -2017,8 +2109,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
                 needSave = true;
             }
             if (uiCmd.saveChibi) {
+                int cIdx = ds::ClampInt(static_cast<int>(uiCmd.chibi), 0, ds::kChibiCount - 1);
                 app.settings.chibi = uiCmd.chibi;
+                app.settings.chibiFriendshipXp = app.settings.heroXp[cIdx];
+                app.settings.chibiCompanionMinutes = app.settings.heroMin[cIdx];
                 app.sim.SetActiveChibi(app.settings.chibi);
+                SyncIslandExtra(app);
                 needSave = true;
             }
             if (uiCmd.saveLyricOffset) {
@@ -2039,7 +2135,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
                 needSave = true;
             }
             if (uiCmd.saveXp) {
-                app.settings.chibiFriendshipXp += uiCmd.xpDelta;
+                int cIdx = ds::ClampInt(static_cast<int>(app.settings.chibi), 0, ds::kChibiCount - 1);
+                app.settings.heroXp[cIdx] += uiCmd.xpDelta;
+                app.settings.chibiFriendshipXp = app.settings.heroXp[cIdx];
                 needSave = true;
             }
             if (uiCmd.triggerHolidayBurst) {
@@ -2055,6 +2153,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
                 app.settings.musicVisualizerEnabled = uiCmd.musicVisualizerEnabled;
                 app.settings.extendedEqEnabled = uiCmd.extendedEqEnabled;
                 needSave = true;
+            }
+            if (uiCmd.openSettings) {
+                OpenSettingsUi(app);
             }
             if (needSave) {
                 SaveSettings(app.settings);

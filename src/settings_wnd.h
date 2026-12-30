@@ -7,6 +7,7 @@ namespace ds {
 enum class SettingsAction : int {
     None = 0,
     TogglePause,
+    DisablePrecip,
     PlowNow,
     ClearScreen,
     SetSeason,
@@ -35,6 +36,7 @@ enum class SettingsAction : int {
     SetChibi,
     RandomChibi,
     ToggleCursorHug,
+    ToggleNotchMode,
     TogglePerch,
     TriggerGuest,
     ToggleT9,

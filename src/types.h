@@ -79,7 +79,8 @@ enum class IslandTab : int {
     Music     = 1,
     Weather   = 2,
     Timer     = 3,
-    Notes     = 4
+    Notes     = 4,
+    Home      = 5
 };
 
 enum class LiveWeatherKind : int {
@@ -148,7 +149,7 @@ struct AppSettings {
     bool adaptiveCoverGlass    = true;
     bool hotkeysEnabled        = true;
     bool vinylMode             = false;
-    int islandOpacity          = 28;
+    int islandOpacity          = 100;
     int pomodoroMinutes        = 25;
     int lyricOffsetMs          = 0;
     bool t9Enabled             = false;
@@ -164,6 +165,7 @@ struct AppSettings {
     bool extendedEqEnabled     = false;
     bool nightTintEnabled      = false;
     bool cursorHugEnabled      = true;
+    bool notchMode             = false;
     float usdRubRate           = 0.0f;
     float usdRubPrevRate       = 0.0f;
     int usdRubLastDay          = 0;
@@ -172,9 +174,11 @@ struct AppSettings {
     int focusTodayMinutes      = 0;
     int chibiFriendshipXp      = 0;
     int chibiCompanionMinutes  = 0;
+    int heroXp[kChibiCount]    = {};
+    int heroMin[kChibiCount]   = {};
     AppProfile profile         = AppProfile::Custom;
     WeatherOverride weatherOverride = WeatherOverride::Auto;
-    IslandTheme theme          = IslandTheme::AutoSeason;
+    IslandTheme theme          = IslandTheme::Obsidian;
     ChibiType chibi            = ChibiType::SpiderMan;
     Season season              = Season::Winter;
     SnowDensity density        = SnowDensity::Medium;

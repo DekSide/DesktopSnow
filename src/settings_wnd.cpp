@@ -1,4 +1,5 @@
 #include "settings_wnd.h"
+#include "version.h"
 #include "dynamic_island.h"
 #include "chibi_engine.h"
 #include <dwmapi.h>
@@ -115,8 +116,8 @@ void GetThemePalette(IslandTheme th, Season season,
         fillT = PackARGB(255, 34, 16, 62); fillB = PackARGB(255, 15, 8, 30);
         rimC = PackARGB(255, 236, 98, 255); acR = 236; acG = 98; acB = 255; chamfer = true; brackets = true; break;
     case IslandTheme::Obsidian:
-        fillT = PackARGB(255, 28, 32, 38); fillB = PackARGB(255, 14, 16, 20);
-        rimC = PackARGB(255, 186, 198, 214); acR = 186; acG = 198; acB = 214; break;
+        fillT = PackARGB(255, 8, 9, 12); fillB = PackARGB(255, 3, 4, 6);
+        rimC = PackARGB(255, 72, 78, 94); acR = 216; acG = 224; acB = 238; break;
     case IslandTheme::WinterSnowFrame:
         fillT = PackARGB(255, 24, 48, 82); fillB = PackARGB(255, 12, 26, 48);
         rimC = PackARGB(255, 238, 248, 255); acR = 172; acG = 238; acB = 255; break;
@@ -408,10 +409,10 @@ void SettingsWindow::DrawThemePillArt(float x0, float y0, float x1, float y1, Is
     // Subtle soft glow under the island pill
     DrawRadialGlow((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + h * 0.12f, w * 0.52f, h * 0.78f, acR, acG, acB, showPreviewClock ? 58 : 34);
 
-    // Opacity-modulated body for Liquid Glass realism
-    uint8_t bodyA = (th >= IslandTheme::WinterSnowFrame)
-        ? 240
-        : static_cast<uint8_t>(ClampInt(110 + (opacityPct * 140) / 100, 100, 245));
+    // Opacity-modulated body (DekStyle Black is always deep pitch-black opaque!)
+    uint8_t bodyA = (th == IslandTheme::Obsidian || th >= IslandTheme::WinterSnowFrame)
+        ? 252
+        : static_cast<uint8_t>(ClampInt(110 + (opacityPct * 142) / 100, 100, 252));
     uint32_t fT = (fillT & 0x00FFFFFFu) | (static_cast<uint32_t>(bodyA) << 24);
     uint32_t fB = (fillB & 0x00FFFFFFu) | (static_cast<uint32_t>(ClampInt(bodyA + 14, 0, 255)) << 24);
     FillRRect(x0, y0, x1, y1, rad, fT, fB, rimC, PackARGB(190, ChR(rimC), ChG(rimC), ChB(rimC)), showPreviewClock ? 1.5f * m_dpi : 1.15f * m_dpi);
@@ -475,69 +476,73 @@ void SettingsWindow::DrawTextFit(HDC hdc, HFONT f, const wchar_t* text, int x0, 
 
 void SettingsWindow::DrawControlPill(HDC hdc, int x0, int y0, int x1, int y1, const wchar_t* label,
                                      bool active, bool hovered, float rad, uint8_t acR, uint8_t acG, uint8_t acB, bool tintLabel) {
-    uint32_t fT = active ? PackARGB(255, static_cast<uint8_t>(22 + acR / 6), static_cast<uint8_t>(28 + acG / 6), static_cast<uint8_t>(38 + acB / 6))
-                : hovered ? PackARGB(255, 36, 46, 66)
-                          : PackARGB(255, 25, 33, 49);
-    uint32_t fB = active ? PackARGB(255, static_cast<uint8_t>(16 + acR / 9), static_cast<uint8_t>(20 + acG / 9), static_cast<uint8_t>(28 + acB / 9))
-                : hovered ? PackARGB(255, 28, 37, 54)
-                          : PackARGB(255, 20, 27, 40);
-    uint32_t bT = active ? PackARGB(235, acR, acG, acB) : (hovered ? PackARGB(190, 96, 122, 162) : PackARGB(150, 56, 72, 98));
-    uint32_t bB = active ? PackARGB(180, acR, acG, acB) : PackARGB(120, 34, 45, 64);
+    (void)acR; (void)acG; (void)acB;
+    uint32_t fT = active ? (tintLabel ? PackARGB(255, 42, 20, 22) : PackARGB(255, 44, 44, 50))
+                : hovered ? PackARGB(255, 30, 30, 35)
+                          : PackARGB(255, 20, 20, 24);
+    uint32_t fB = active ? (tintLabel ? PackARGB(255, 34, 16, 18) : PackARGB(255, 36, 36, 42))
+                : hovered ? PackARGB(255, 26, 26, 31)
+                          : PackARGB(255, 17, 17, 20);
+    uint32_t bT = active ? (tintLabel ? PackARGB(190, 255, 105, 97) : PackARGB(210, 96, 96, 106))
+                : hovered ? PackARGB(180, 68, 68, 76)
+                          : PackARGB(160, 42, 42, 48);
+    uint32_t bB = active ? (tintLabel ? PackARGB(140, 255, 105, 97) : PackARGB(160, 74, 74, 84))
+                          : PackARGB(130, 34, 34, 39);
     FillRRect(static_cast<float>(x0), static_cast<float>(y0), static_cast<float>(x1), static_cast<float>(y1),
-              rad, fT, fB, bT, bB, active ? 1.4f * m_dpi : 1.0f * m_dpi);
-    COLORREF txtC = active ? (tintLabel ? RGB(acR, acG, acB) : RGB(248, 252, 255))
-                  : hovered ? RGB(238, 244, 255)
-                            : RGB(204, 216, 236);
+              rad, fT, fB, bT, bB, active ? 1.25f * m_dpi : 1.0f * m_dpi);
+    COLORREF txtC = active ? (tintLabel ? RGB(255, 105, 97) : RGB(245, 245, 247))
+                  : hovered ? RGB(235, 235, 240)
+                            : RGB(180, 180, 188);
     DrawTextFit(hdc, m_fBtn, label, x0 + 6, y0, x1 - 6, y1, txtC, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
 void SettingsWindow::DrawToggleCard(HDC hdc, int x, int y, int w, const wchar_t* title, const wchar_t* desc,
                                     bool on, SettingsAction act, int idx, uint8_t acR, uint8_t acG, uint8_t acB) {
+    (void)acR; (void)acG; (void)acB;
     float s = m_dpi;
     int h = static_cast<int>(50.0f * s);
     bool hov = (m_hoverIdx == idx);
-    uint32_t fT = hov ? PackARGB(255, 32, 42, 60) : PackARGB(255, 24, 32, 47);
-    uint32_t fB = hov ? PackARGB(255, 25, 33, 49) : PackARGB(255, 19, 25, 38);
-    uint32_t bT = on ? PackARGB(145, acR, acG, acB) : (hov ? PackARGB(170, 74, 96, 128) : PackARGB(135, 48, 62, 86));
-    uint32_t bB = on ? PackARGB(60, acR, acG, acB) : PackARGB(100, 30, 40, 56);
+    // DekStyle Total Black grouped card surface + crisp hairline
+    uint32_t fT = hov ? PackARGB(255, 24, 24, 28) : PackARGB(255, 17, 17, 20);
+    uint32_t fB = hov ? PackARGB(255, 22, 22, 26) : PackARGB(255, 15, 15, 18);
+    uint32_t bC = hov ? PackARGB(255, 58, 58, 66) : PackARGB(255, 38, 38, 43);
     FillRRect(static_cast<float>(x), static_cast<float>(y), static_cast<float>(x + w), static_cast<float>(y + h),
-              11.0f * s, fT, fB, bT, bB, 1.0f * s);
+              12.0f * s, fT, fB, bC, bC, 1.0f * s);
 
-    DrawTextFit(hdc, m_fBtn, title, x + static_cast<int>(13 * s), y + static_cast<int>(7 * s),
-                x + w - static_cast<int>(58 * s), y + static_cast<int>(26 * s), RGB(240, 246, 255),
+    DrawTextFit(hdc, m_fBtn, title, x + static_cast<int>(14 * s), y + static_cast<int>(7 * s),
+                x + w - static_cast<int>(60 * s), y + static_cast<int>(26 * s), RGB(245, 245, 247),
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-    DrawTextFit(hdc, m_fSmall, desc, x + static_cast<int>(13 * s), y + static_cast<int>(25 * s),
-                x + w - static_cast<int>(58 * s), y + h - static_cast<int>(6 * s), RGB(136, 154, 184),
+    DrawTextFit(hdc, m_fSmall, desc, x + static_cast<int>(14 * s), y + static_cast<int>(25 * s),
+                x + w - static_cast<int>(60 * s), y + h - static_cast<int>(6 * s), RGB(132, 132, 140),
                 DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 
-    float swW = 38.0f * s, swH = 20.0f * s;
-    float swX = x + w - swW - 12.0f * s;
+    // Clean DekStyle toggle pill (#30D158 green ON, #323237 neutral OFF)
+    float swW = 38.0f * s, swH = 22.0f * s;
+    float swX = x + w - swW - 13.0f * s;
     float swY = y + (h - swH) * 0.5f;
-    if (on) {
-        DrawRadialGlow(swX + swW * 0.5f, swY + swH * 0.5f, swW * 0.72f, swH * 0.9f, acR, acG, acB, 52);
-    }
-    uint32_t tT = on ? PackARGB(255, acR, acG, acB) : PackARGB(255, 42, 52, 70);
-    uint32_t tB = on ? PackARGB(255, static_cast<uint8_t>(acR * 0.78f), static_cast<uint8_t>(acG * 0.78f), static_cast<uint8_t>(acB * 0.85f)) : PackARGB(255, 30, 38, 52);
-    FillRRect(swX, swY, swX + swW, swY + swH, swH * 0.5f, tT, tB,
-              on ? PackARGB(180, 255, 255, 255) : PackARGB(140, 74, 88, 112), PackARGB(90, 20, 26, 38), 1.0f * s);
-    float kr = (swH - 6.0f * s) * 0.5f;
-    float kx = on ? (swX + swW - kr - 3.2f * s) : (swX + kr + 3.2f * s);
-    DrawAAEl(kx, swY + swH * 0.5f, kr, kr, 250, 252, 255, 255);
+    uint32_t tCol = on ? PackARGB(255, 48, 209, 88) : PackARGB(255, 50, 50, 56);
+    FillRRect(swX, swY, swX + swW, swY + swH, swH * 0.5f, tCol, tCol, 0, 0, 0.0f);
+    float kr = (swH - 4.5f * s) * 0.5f;
+    float kx = on ? (swX + swW - kr - 2.4f * s) : (swX + kr + 2.4f * s);
+    DrawAAEl(kx, swY + swH * 0.5f, kr, kr, 255, 255, 255, 255);
 
     AddHit(x, y, x + w, y + h, act, on ? 0 : 1);
 }
 
 void SettingsWindow::DrawStyleSwatch(HDC hdc, int x0, int y0, int x1, int y1, IslandTheme th, bool active, bool hovered,
                                      uint8_t acR, uint8_t acG, uint8_t acB) {
+    (void)acR; (void)acG; (void)acB;
     float s = m_dpi;
-    uint32_t fT = active ? PackARGB(255, static_cast<uint8_t>(20 + acR / 7), static_cast<uint8_t>(28 + acG / 7), static_cast<uint8_t>(42 + acB / 7))
-                : hovered ? PackARGB(255, 34, 44, 62)
-                          : PackARGB(255, 23, 30, 44);
-    uint32_t fB = active ? PackARGB(255, 16, 22, 34) : PackARGB(255, 18, 24, 36);
-    uint32_t bT = active ? PackARGB(240, acR, acG, acB) : (hovered ? PackARGB(170, 92, 116, 154) : PackARGB(120, 48, 62, 86));
-    uint32_t bB = active ? PackARGB(150, acR, acG, acB) : PackARGB(100, 30, 38, 54);
+    uint32_t fT = active ? PackARGB(255, 26, 26, 30)
+                : hovered ? PackARGB(255, 22, 22, 26)
+                          : PackARGB(255, 16, 16, 19);
+    uint32_t fB = active ? PackARGB(255, 20, 20, 24) : PackARGB(255, 14, 14, 17);
+    // Crisp high-contrast DekStyle selection border (pure monochrome white when selected!)
+    uint32_t bC = active ? PackARGB(255, 232, 234, 240)
+                : hovered ? PackARGB(255, 72, 72, 82)
+                          : PackARGB(255, 38, 38, 43);
     FillRRect(static_cast<float>(x0), static_cast<float>(y0), static_cast<float>(x1), static_cast<float>(y1),
-              10.0f * s, fT, fB, bT, bB, active ? 1.5f * s : 1.0f * s);
+              11.0f * s, fT, fB, bC, bC, active ? 1.5f * s : 1.0f * s);
 
     float pw = (x1 - x0) - 24.0f * s;
     float ph = 15.0f * s;
@@ -547,26 +552,26 @@ void SettingsWindow::DrawStyleSwatch(HDC hdc, int x0, int y0, int x1, int y1, Is
 
     DrawTextFit(hdc, m_fSmall, DynamicIsland::GetThemeDisplayName(th),
                 x0 + 4, static_cast<int>(py + ph + 3.0f * s), x1 - 4, y1 - 3,
-                active ? RGB(248, 252, 255) : RGB(192, 206, 228),
+                active ? RGB(245, 245, 247) : RGB(154, 154, 162),
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
 
 void SettingsWindow::DrawLiveIslandStage(HDC hdc, int x0, int y0, int x1, int y1) {
     float s = m_dpi;
-    uint32_t dT, dB, rimC; uint8_t ar, ag, ab; bool ch, br;
-    GetThemePalette(m_state.theme, m_state.season, dT, dB, rimC, ar, ag, ab, ch, br);
-
-    // Scenic mini desktop backdrop inside preview stage
+    // Sleek pitch-dark preview stage for DekStyle cards
     FillRRect(static_cast<float>(x0), static_cast<float>(y0), static_cast<float>(x1), static_cast<float>(y1),
-              14.0f * s, PackARGB(255, 13, 18, 30), PackARGB(255, 9, 13, 22),
-              PackARGB(160, 52, 68, 96), PackARGB(110, 32, 42, 60), 1.0f * s);
-    DrawRadialGlow((x0 + x1) * 0.5f, y0 + 18.0f * s, (x1 - x0) * 0.44f, (y1 - y0) * 0.85f, ar, ag, ab, 44);
-    DrawRadialGlow(x0 + 60.0f * s, y1 - 8.0f * s, 120.0f * s, 44.0f * s, 96, 136, 224, 24);
+              14.0f * s, PackARGB(255, 16, 16, 19), PackARGB(255, 12, 12, 15),
+              PackARGB(255, 38, 38, 44), PackARGB(255, 30, 30, 35), 1.0f * s);
 
-    // Actual scaled Dynamic Island pill preview with clock + active HD chibi!
-    float pillW = 218.0f * s, pillH = 44.0f * s;
+    // Subtle matte backdrop band inside preview so even pitch-black DekStyle Black pill stands out sharply
+    FillRRect(static_cast<float>(x0 + 12 * s), static_cast<float>(y0 + 10 * s),
+              static_cast<float>(x1 - 12 * s), static_cast<float>(y1 - 10 * s),
+              9.0f * s, PackARGB(255, 30, 32, 42), PackARGB(255, 20, 22, 30),
+              PackARGB(255, 48, 50, 62), PackARGB(255, 34, 36, 46), 1.0f * s);
+
+    float pillW = 218.0f * s, pillH = 42.0f * s;
     float px0 = (x0 + x1 - pillW) * 0.5f;
-    float py0 = (y0 + y1 - pillH) * 0.5f + 2.0f * s;
+    float py0 = (y0 + y1 - pillH) * 0.5f;
     DrawThemePillArt(px0, py0, px0 + pillW, py0 + pillH, m_state.theme,
                      static_cast<uint8_t>(m_state.islandOpacity), true);
 
@@ -575,14 +580,14 @@ void SettingsWindow::DrawLiveIslandStage(HDC hdc, int x0, int y0, int x1, int y1
     swprintf_s(clk, L"%02d:%02d", st.wHour, st.wMinute);
     DrawTextFit(hdc, m_fClock, clk, static_cast<int>(px0 + 20 * s), static_cast<int>(py0),
                 static_cast<int>(px0 + 120 * s), static_cast<int>(py0 + pillH),
-                RGB(248, 252, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                RGB(248, 248, 250), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    DrawChibiSprite(m_state.chibi, px0 + pillW - 30.0f * s, py0 + pillH * 0.5f, 31.0f * s, 255);
+    DrawChibiSprite(m_state.chibi, px0 + pillW - 30.0f * s, py0 + pillH * 0.5f, 30.0f * s, 255);
 
     wchar_t cap[96] = {};
-    swprintf_s(cap, L"Живое превью  ·  %s  ·  %d%%", DynamicIsland::GetThemeDisplayName(m_state.theme), m_state.islandOpacity);
-    DrawTextFit(hdc, m_fSmall, cap, x0 + static_cast<int>(14 * s), y0 + static_cast<int>(6 * s),
-                x1 - static_cast<int>(14 * s), y0 + static_cast<int>(22 * s), RGB(148, 168, 198),
+    swprintf_s(cap, L"%s · %d%%", DynamicIsland::GetThemeDisplayName(m_state.theme), m_state.islandOpacity);
+    DrawTextFit(hdc, m_fSmall, cap, x0 + static_cast<int>(22 * s), y0 + static_cast<int>(13 * s),
+                x1 - static_cast<int>(22 * s), y0 + static_cast<int>(29 * s), RGB(170, 172, 182),
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
@@ -682,13 +687,9 @@ void SettingsWindow::Paint(HDC hdc) {
 
     int sideW = static_cast<int>(194 * s);
 
-    // 1) Base layered canvas: deep void rail + midnight slate workspace
-    FillRectGrad(0, 0, sideW, H, PackARGB(255, 11, 15, 23), PackARGB(255, 9, 12, 19));
-    FillRectGrad(sideW, 0, W, H, PackARGB(255, 16, 22, 34), PackARGB(255, 12, 17, 26));
-    // Subtle ambient atmospheric glow at top-right tinted by active season
-    DrawRadialGlow(static_cast<float>(sideW + (W - sideW) * 0.45f), 20.0f * s, 320.0f * s, 180.0f * s, acR, acG, acB, 22);
-    // Crisp 1px vertical hairline dividing rail and content
-    FillRectGrad(sideW, 0, sideW + 1, H, PackARGB(255, 36, 48, 68), PackARGB(255, 22, 30, 44));
+    // 1) Pure DekStyle Total Black canvas (#000000) with ultra-subtle hairline divider (#1F1F23)
+    FillRectGrad(0, 0, W, H, PackARGB(255, 0, 0, 0), PackARGB(255, 0, 0, 0));
+    FillRectGrad(sideW, 0, sideW + 1, H, PackARGB(255, 28, 28, 32), PackARGB(255, 22, 22, 26));
 
     // === LEFT SIDEBAR RAIL ===
     int rPad = static_cast<int>(14 * s);
@@ -700,76 +701,79 @@ void SettingsWindow::Paint(HDC hdc) {
         DestroyIcon(hIco);
         brandX += static_cast<int>(36 * s);
     }
-    DrawTextFit(m_cvHdc, m_fTab, L"DesktopSnow", brandX, static_cast<int>(16 * s), sideW - rPad, static_cast<int>(34 * s), RGB(244, 248, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    DrawTextFit(m_cvHdc, m_fSmall, L"Версия 2.4", brandX, static_cast<int>(33 * s), sideW - rPad, static_cast<int>(47 * s), RGB(126, 144, 174), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextFit(m_cvHdc, m_fTab, L"DesktopSnow", brandX, static_cast<int>(16 * s), sideW - rPad, static_cast<int>(34 * s), RGB(245, 245, 247), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextFit(m_cvHdc, m_fSmall, L"Версия " DS_VERSION_SHORT_W, brandX, static_cast<int>(33 * s), sideW - rPad, static_cast<int>(47 * s), RGB(118, 118, 126), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    // 5 Navigation Items with custom anti-aliased vector icons
-    const wchar_t* navLabels[5] = { L"Осадки", L"Остров и стили", L"Персонажи", L"Т9 и словарь", L"Система" };
-    int navY = static_cast<int>(68 * s), navH = static_cast<int>(38 * s), navGap = static_cast<int>(5 * s);
+    // 5 Navigation Items — Screenshot 2 macOS Total Black style with rounded colorful square badges + section labels!
+    struct NavSpec { const wchar_t* label; const wchar_t* section; uint8_t br, bg, bb; };
+    static const NavSpec kNav[5] = {
+        { L"Осадки",         nullptr,            110, 114, 124 },
+        { L"Остров и стили", nullptr,            191,  90, 242 },
+        { L"Персонажи",      L"МЕДИА И ВИД",     255,  69,  98 },
+        { L"Т9 и словарь",   L"СИСТЕМА",          94,  92, 230 },
+        { L"Система",        nullptr,             48, 209,  88 }
+    };
+    // Minimal Search bar at top of sidebar (matching Screenshot 2!)
+    FillRRect(static_cast<float>(rPad), static_cast<float>(58 * s),
+              static_cast<float>(sideW - rPad), static_cast<float>(84 * s),
+              8.0f * s, PackARGB(255, 22, 22, 26), PackARGB(255, 18, 18, 22),
+              PackARGB(255, 42, 42, 48), PackARGB(255, 36, 36, 42), 1.0f * s);
+    DrawTextFit(m_cvHdc, m_fSmall, L"Q  Поиск настроек", rPad + static_cast<int>(10 * s), static_cast<int>(58 * s),
+                sideW - rPad - 6, static_cast<int>(84 * s), RGB(114, 114, 124), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    int navY = static_cast<int>(96 * s), navH = static_cast<int>(33 * s);
     for (int i = 0; i < 5; ++i) {
-        int y0 = navY + i * (navH + navGap);
+        if (kNav[i].section) {
+            navY += static_cast<int>(8 * s);
+            DrawTextFit(m_cvHdc, m_fSmall, kNav[i].section, rPad + static_cast<int>(8 * s), navY,
+                        sideW - rPad, navY + static_cast<int>(16 * s), RGB(104, 104, 114), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            navY += static_cast<int>(18 * s);
+        }
+        int y0 = navY;
         bool act = (m_tab == i);
         bool hov = (m_hoverIdx == m_hitCount);
         if (act || hov) {
-            uint32_t fT = act ? PackARGB(255, static_cast<uint8_t>(20 + acR / 8), static_cast<uint8_t>(28 + acG / 8), static_cast<uint8_t>(42 + acB / 8))
-                              : PackARGB(255, 22, 30, 44);
-            uint32_t fB = act ? PackARGB(255, 16, 22, 34) : PackARGB(255, 18, 24, 36);
-            uint32_t bT = act ? PackARGB(130, acR, acG, acB) : PackARGB(90, 62, 78, 104);
+            uint32_t fC = act ? PackARGB(255, 38, 38, 44) : PackARGB(255, 20, 20, 24);
             FillRRect(static_cast<float>(rPad), static_cast<float>(y0), static_cast<float>(sideW - rPad), static_cast<float>(y0 + navH),
-                      10.0f * s, fT, fB, bT, PackARGB(60, 28, 36, 52), 1.0f * s);
-            if (act) {
-                FillRRect(static_cast<float>(rPad + 3.0f * s), static_cast<float>(y0 + 10.0f * s),
-                          static_cast<float>(rPad + 6.0f * s), static_cast<float>(y0 + navH - 10.0f * s),
-                          1.5f * s, PackARGB(255, acR, acG, acB), PackARGB(255, acR, acG, acB), 0, 0, 0.0f);
-            }
+                      8.0f * s, fC, fC, 0, 0, 0.0f);
         }
-        uint8_t icR = act ? acR : (hov ? 214 : 138);
-        uint8_t icG = act ? acG : (hov ? 226 : 156);
-        uint8_t icB = act ? acB : (hov ? 245 : 186);
-        DrawNavIcon(i, static_cast<float>(rPad + 20 * s), static_cast<float>(y0 + navH * 0.5f), 6.2f * s, icR, icG, icB, 255);
-        DrawTextFit(m_cvHdc, m_fBtn, navLabels[i], rPad + static_cast<int>(35 * s), y0, sideW - rPad - 4, y0 + navH,
-                    act ? RGB(246, 250, 255) : (hov ? RGB(224, 234, 250) : RGB(156, 174, 202)),
+        // Colorful macOS-style rounded square icon badge
+        float bx0 = static_cast<float>(rPad + 8 * s), by0 = static_cast<float>(y0 + 6.5f * s), bsz = 20.0f * s;
+        FillRRect(bx0, by0, bx0 + bsz, by0 + bsz, 5.5f * s,
+                  PackARGB(255, kNav[i].br, kNav[i].bg, kNav[i].bb),
+                  PackARGB(255, static_cast<uint8_t>(kNav[i].br * 0.82f), static_cast<uint8_t>(kNav[i].bg * 0.82f), static_cast<uint8_t>(kNav[i].bb * 0.82f)),
+                  0, 0, 0.0f);
+        DrawNavIcon(i, bx0 + bsz * 0.5f, by0 + bsz * 0.5f, 4.6f * s, 255, 255, 255, 255);
+        DrawTextFit(m_cvHdc, m_fBtn, kNav[i].label, rPad + static_cast<int>(35 * s), y0, sideW - rPad - 4, y0 + navH,
+                    act ? RGB(248, 248, 250) : (hov ? RGB(222, 222, 228) : RGB(168, 168, 176)),
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         AddHit(rPad, y0, sideW - rPad, y0 + navH, SettingsAction::None, 0, i);
+        navY += navH + static_cast<int>(3 * s);
     }
 
-    // Bottom Live Hero Card inside sidebar!
-    int footExitH = static_cast<int>(34 * s);
-    int footExitY = H - rPad - footExitH;
-    int heroCardH = static_cast<int>(76 * s);
-    int heroCardY = footExitY - static_cast<int>(10 * s) - heroCardH;
+    // Bottom Live Hero Card inside sidebar (minimal dark surface; Exit pill is in top-right header like Screenshot 2!)
+    int heroCardH = static_cast<int>(74 * s);
+    int heroCardY = H - rPad - heroCardH;
     FillRRect(static_cast<float>(rPad), static_cast<float>(heroCardY), static_cast<float>(sideW - rPad), static_cast<float>(heroCardY + heroCardH),
-              12.0f * s, PackARGB(255, 21, 29, 43), PackARGB(255, 15, 21, 32),
-              PackARGB(140, 52, 68, 96), PackARGB(100, 28, 38, 54), 1.0f * s);
-    DrawRadialGlow(static_cast<float>(rPad + 30 * s), static_cast<float>(heroCardY + heroCardH * 0.5f), 28.0f * s, 28.0f * s, acR, acG, acB, 42);
-    DrawChibiSprite(m_state.chibi, static_cast<float>(rPad + 30 * s), static_cast<float>(heroCardY + heroCardH * 0.5f), 46.0f * s, 255);
+              12.0f * s, PackARGB(255, 16, 16, 19), PackARGB(255, 14, 14, 17),
+              PackARGB(255, 36, 36, 41), PackARGB(255, 30, 30, 34), 1.0f * s);
+    DrawChibiSprite(m_state.chibi, static_cast<float>(rPad + 29 * s), static_cast<float>(heroCardY + heroCardH * 0.5f), 44.0f * s, 255);
     DrawTextFit(m_cvHdc, m_fBtn, ChibiEngine::GetChibiDisplayName(m_state.chibi),
-                rPad + static_cast<int>(58 * s), heroCardY + static_cast<int>(14 * s),
-                sideW - rPad - 6, heroCardY + static_cast<int>(34 * s), RGB(244, 248, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                rPad + static_cast<int>(56 * s), heroCardY + static_cast<int>(14 * s),
+                sideW - rPad - 6, heroCardY + static_cast<int>(33 * s), RGB(245, 245, 247), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     int fLvl = ChibiEngine::FriendshipLevelFromXp(m_state.chibiFriendshipXp);
     int fPrev = ChibiEngine::FriendshipPrevThreshold(m_state.chibiFriendshipXp);
     int fNext = ChibiEngine::FriendshipNextThreshold(m_state.chibiFriendshipXp);
     wchar_t lvTxt[48] = {};
     swprintf_s(lvTxt, L"%s · Ур. %d", ChibiEngine::GetFriendshipTitle(fLvl), fLvl);
-    DrawTextFit(m_cvHdc, m_fSmall, lvTxt, rPad + static_cast<int>(58 * s), heroCardY + static_cast<int>(33 * s),
-                sideW - rPad - 6, heroCardY + static_cast<int>(50 * s), RGB(255, 218, 122), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    // Exact XP progress bar to next level!
-    float xpBarX0 = static_cast<float>(rPad + 58 * s), xpBarX1 = static_cast<float>(sideW - rPad - 10 * s);
-    float xpBarY = static_cast<float>(heroCardY + 55 * s);
-    float xpFrac = (fLvl >= 5) ? 1.0f : ClampFloat(static_cast<float>(m_state.chibiFriendshipXp - fPrev) / static_cast<float>(fNext - fPrev > 0 ? fNext - fPrev : 1), 0.06f, 1.0f);
-    FillRRect(xpBarX0, xpBarY, xpBarX1, xpBarY + 4.5f * s, 2.25f * s, PackARGB(255, 12, 16, 24), PackARGB(255, 12, 16, 24), 0, 0, 0);
-    FillRRect(xpBarX0, xpBarY, xpBarX0 + (xpBarX1 - xpBarX0) * xpFrac, xpBarY + 4.5f * s, 2.25f * s,
-              PackARGB(255, 255, 212, 92), PackARGB(255, 255, 168, 62), 0, 0, 0);
-
-    // Refined subtle Exit button in sidebar footer
-    bool exitHov = (m_hoverIdx == m_hitCount);
-    FillRRect(static_cast<float>(rPad), static_cast<float>(footExitY), static_cast<float>(sideW - rPad), static_cast<float>(footExitY + footExitH),
-              9.0f * s, exitHov ? PackARGB(255, 98, 36, 48) : PackARGB(255, 42, 22, 28),
-              exitHov ? PackARGB(255, 72, 24, 34) : PackARGB(255, 32, 16, 22),
-              exitHov ? PackARGB(230, 224, 92, 108) : PackARGB(130, 152, 62, 76), PackARGB(100, 96, 38, 48), 1.0f * s);
-    DrawTextFit(m_cvHdc, m_fBtn, L"Выход", rPad, footExitY, sideW - rPad, footExitY + footExitH,
-                exitHov ? RGB(255, 234, 238) : RGB(232, 178, 186), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    AddHit(rPad, footExitY, sideW - rPad, footExitY + footExitH, SettingsAction::ExitApp);
+    DrawTextFit(m_cvHdc, m_fSmall, lvTxt, rPad + static_cast<int>(56 * s), heroCardY + static_cast<int>(32 * s),
+                sideW - rPad - 6, heroCardY + static_cast<int>(48 * s), RGB(148, 148, 156), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    float xpBarX0 = static_cast<float>(rPad + 56 * s), xpBarX1 = static_cast<float>(sideW - rPad - 12 * s);
+    float xpBarY = static_cast<float>(heroCardY + 54 * s);
+    float xpFrac = (fLvl >= 5) ? 1.0f : ClampFloat(static_cast<float>(m_state.chibiFriendshipXp - fPrev) / static_cast<float>(fNext - fPrev > 0 ? fNext - fPrev : 1), 0.05f, 1.0f);
+    FillRRect(xpBarX0, xpBarY, xpBarX1, xpBarY + 3.5f * s, 1.75f * s, PackARGB(255, 36, 36, 42), PackARGB(255, 36, 36, 42), 0, 0, 0);
+    FillRRect(xpBarX0, xpBarY, xpBarX0 + (xpBarX1 - xpBarX0) * xpFrac, xpBarY + 3.5f * s, 1.75f * s,
+              PackARGB(255, 240, 240, 245), PackARGB(255, 210, 210, 218), 0, 0, 0);
 
     // === RIGHT CONTENT WORKSPACE ===
     int px = sideW + static_cast<int>(22 * s);
@@ -791,9 +795,23 @@ void SettingsWindow::Paint(HDC hdc) {
         L"Умное исправление, автопунктуация и личный словарь",
         L"Профили, уведомления, резервная копия .dsnow и обновления"
     };
-    DrawTextFit(m_cvHdc, m_fTitle, pageTitles[m_tab], px, static_cast<int>(16 * s), px + cw, static_cast<int>(42 * s), RGB(246, 250, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    DrawTextFit(m_cvHdc, m_fSmall, pageDescs[m_tab], px, static_cast<int>(40 * s), px + cw, static_cast<int>(56 * s), RGB(138, 156, 186), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    FillRectGrad(px, static_cast<int>(64 * s), px + cw, static_cast<int>(65 * s), PackARGB(255, 36, 48, 68), PackARGB(255, 36, 48, 68));
+    DrawTextFit(m_cvHdc, m_fTitle, pageTitles[m_tab], px, static_cast<int>(16 * s), px + cw - static_cast<int>(92 * s), static_cast<int>(42 * s), RGB(245, 245, 247), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    // Screenshot 2 top-right rounded "Выход" pill button
+    {
+        int qx0 = px + cw - static_cast<int>(82 * s), qx1 = px + cw;
+        int qy0 = static_cast<int>(16 * s), qy1 = static_cast<int>(44 * s);
+        bool qh = (m_hoverIdx == m_hitCount);
+        FillRRect(static_cast<float>(qx0), static_cast<float>(qy0), static_cast<float>(qx1), static_cast<float>(qy1),
+                  14.0f * s, qh ? PackARGB(255, 62, 26, 28) : PackARGB(255, 28, 28, 33),
+                  qh ? PackARGB(255, 50, 20, 22) : PackARGB(255, 22, 22, 26),
+                  qh ? PackARGB(255, 255, 105, 97) : PackARGB(255, 54, 54, 62),
+                  qh ? PackARGB(255, 220, 82, 74) : PackARGB(255, 42, 42, 48), 1.0f * s);
+        DrawTextFit(m_cvHdc, m_fBtn, L"Выход", qx0, qy0, qx1, qy1,
+                    qh ? RGB(255, 214, 210) : RGB(224, 224, 232), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        AddHit(qx0, qy0, qx1, qy1, SettingsAction::ExitApp);
+    }
+    DrawTextFit(m_cvHdc, m_fSmall, pageDescs[m_tab], px, static_cast<int>(40 * s), px + cw, static_cast<int>(56 * s), RGB(132, 132, 140), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    FillRectGrad(px, static_cast<int>(64 * s), px + cw, static_cast<int>(65 * s), PackARGB(255, 30, 30, 35), PackARGB(255, 30, 30, 35));
 
     int cy = static_cast<int>(78 * s);
 
@@ -808,23 +826,22 @@ void SettingsWindow::Paint(HDC hdc) {
             uint8_t sr, sg, sb; GetSeasonAccent(static_cast<Season>(i), sr, sg, sb);
             FillRRect(static_cast<float>(x0), static_cast<float>(cy), static_cast<float>(x0 + sw), static_cast<float>(cy + sh),
                       12.0f * s,
-                      act ? PackARGB(255, static_cast<uint8_t>(22 + sr / 6), static_cast<uint8_t>(28 + sg / 6), static_cast<uint8_t>(42 + sb / 6)) : (hov ? PackARGB(255, 32, 42, 60) : PackARGB(255, 22, 29, 43)),
-                      act ? PackARGB(255, 16, 22, 34) : PackARGB(255, 18, 24, 36),
-                      act ? PackARGB(235, sr, sg, sb) : (hov ? PackARGB(170, 92, 114, 150) : PackARGB(130, 50, 64, 88)),
-                      act ? PackARGB(130, sr, sg, sb) : PackARGB(100, 30, 40, 56), act ? 1.5f * s : 1.0f * s);
-            if (act) DrawRadialGlow(static_cast<float>(x0 + sw * 0.5f), static_cast<float>(cy + 22 * s), 28.0f * s, 20.0f * s, sr, sg, sb, 48);
-            DrawSeasonEmblem(i, static_cast<float>(x0 + sw * 0.5f), static_cast<float>(cy + 22 * s), 8.5f * s, act ? 255 : 190);
+                      act ? PackARGB(255, 28, 28, 33) : (hov ? PackARGB(255, 22, 22, 26) : PackARGB(255, 16, 16, 19)),
+                      act ? PackARGB(255, 22, 22, 26) : PackARGB(255, 14, 14, 17),
+                      act ? PackARGB(255, 232, 234, 240) : (hov ? PackARGB(255, 68, 68, 76) : PackARGB(255, 38, 38, 43)),
+                      act ? PackARGB(255, 200, 202, 210) : PackARGB(255, 32, 32, 36), act ? 1.4f * s : 1.0f * s);
+            DrawSeasonEmblem(i, static_cast<float>(x0 + sw * 0.5f), static_cast<float>(cy + 22 * s), 8.2f * s, act ? 255 : 175);
             DrawTextFit(m_cvHdc, m_fBtn, sLbl[i], x0 + 4, cy + static_cast<int>(36 * s), x0 + sw - 4, cy + sh - 4,
-                        act ? RGB(248, 252, 255) : RGB(188, 204, 228), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        act ? RGB(245, 245, 247) : RGB(154, 154, 162), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             AddHit(x0, cy, x0 + sw, cy + sh, SettingsAction::SetSeason, i);
         }
         cy += sh + static_cast<int>(16 * s);
 
         auto drawSegRow = [&](const wchar_t* title, const wchar_t* const labels[3], int curVal, SettingsAction act, const int vals[3]) {
-            DrawTextFit(m_cvHdc, m_fSmall, title, px, cy, px + static_cast<int>(136 * s), cy + static_cast<int>(32 * s), RGB(164, 182, 212), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextFit(m_cvHdc, m_fSmall, title, px, cy, px + static_cast<int>(136 * s), cy + static_cast<int>(32 * s), RGB(142, 142, 150), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             int bx0 = px + static_cast<int>(142 * s), bwAll = cw - static_cast<int>(142 * s), bh = static_cast<int>(32 * s);
             FillRRect(static_cast<float>(bx0), static_cast<float>(cy), static_cast<float>(bx0 + bwAll), static_cast<float>(cy + bh),
-                      9.0f * s, PackARGB(255, 13, 18, 28), PackARGB(255, 11, 15, 24), PackARGB(130, 44, 58, 82), PackARGB(100, 28, 36, 52), 1.0f * s);
+                      9.0f * s, PackARGB(255, 16, 16, 19), PackARGB(255, 14, 14, 17), PackARGB(255, 36, 36, 41), PackARGB(255, 32, 32, 36), 1.0f * s);
             int ip = 3, swSeg = (bwAll - ip * 2) / 3;
             for (int i = 0; i < 3; ++i) {
                 int x = bx0 + ip + i * swSeg;
@@ -833,12 +850,12 @@ void SettingsWindow::Paint(HDC hdc) {
                 if (active || hov) {
                     FillRRect(static_cast<float>(x), static_cast<float>(cy + ip), static_cast<float>(x + swSeg), static_cast<float>(cy + bh - ip),
                               7.0f * s,
-                              active ? PackARGB(255, static_cast<uint8_t>(26 + acR / 6), static_cast<uint8_t>(34 + acG / 6), static_cast<uint8_t>(48 + acB / 6)) : PackARGB(255, 26, 35, 50),
-                              active ? PackARGB(255, 20, 26, 38) : PackARGB(255, 22, 29, 43),
-                              active ? PackARGB(195, acR, acG, acB) : 0, active ? PackARGB(120, acR, acG, acB) : 0, active ? 1.1f * s : 0.0f);
+                              active ? PackARGB(255, 44, 44, 50) : PackARGB(255, 26, 26, 30),
+                              active ? PackARGB(255, 38, 38, 44) : PackARGB(255, 22, 22, 26),
+                              0, 0, 0.0f);
                 }
                 DrawTextFit(m_cvHdc, m_fSmall, labels[i], x, cy + ip, x + swSeg, cy + bh - ip,
-                            active ? RGB(248, 252, 255) : RGB(158, 176, 206), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                            active ? RGB(245, 245, 247) : RGB(142, 142, 150), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 AddHit(x, cy + ip, x + swSeg, cy + bh - ip, act, vals[i]);
             }
             cy += bh + static_cast<int>(9 * s);
@@ -873,10 +890,16 @@ void SettingsWindow::Paint(HDC hdc) {
         cy += static_cast<int>(64 * s);
 
         int bh = static_cast<int>(38 * s);
-        DrawControlPill(m_cvHdc, px, cy, px + halfW, cy + bh, L"Вызвать уборщика сейчас", true, m_hoverIdx == m_hitCount, 10.0f * s, acR, acG, acB);
-        AddHit(px, cy, px + halfW, cy + bh, SettingsAction::PlowNow);
-        DrawControlPill(m_cvHdc, px + halfW + gap, cy, px + cw, cy + bh, L"Убрать всё с экрана", false, m_hoverIdx == m_hitCount, 10.0f * s, acR, acG, acB);
-        AddHit(px + halfW + gap, cy, px + cw, cy + bh, SettingsAction::ClearScreen);
+        int t3W = (cw - gap * 2) / 3;
+        DrawControlPill(m_cvHdc, px, cy, px + t3W, cy + bh, L"Вызвать уборщика", true, m_hoverIdx == m_hitCount, 10.0f * s, acR, acG, acB);
+        AddHit(px, cy, px + t3W, cy + bh, SettingsAction::PlowNow);
+        DrawControlPill(m_cvHdc, px + t3W + gap, cy, px + t3W * 2 + gap, cy + bh, L"Очистить экран", false, m_hoverIdx == m_hitCount, 10.0f * s, acR, acG, acB);
+        AddHit(px + t3W + gap, cy, px + t3W * 2 + gap, cy + bh, SettingsAction::ClearScreen);
+        DrawControlPill(m_cvHdc, px + (t3W + gap) * 2, cy, px + cw, cy + bh,
+                        m_state.paused ? L"Включить осадки" : L"Убрать осадки",
+                        m_state.paused, m_hoverIdx == m_hitCount, 10.0f * s,
+                        m_state.paused ? acR : 224, m_state.paused ? acG : 108, m_state.paused ? acB : 120, !m_state.paused);
+        AddHit(px + (t3W + gap) * 2, cy, px + cw, cy + bh, SettingsAction::DisablePrecip);
     } else if (m_tab == 1) {
         // === ОСТРОВ И СТИЛИ: LIVE PREVIEW + 12 SCULPTED SWATCHES ===
         int stageH = static_cast<int>(74 * s);
@@ -904,15 +927,15 @@ void SettingsWindow::Paint(HDC hdc) {
         }
         cy += gH * 3 + gGap * 2 + static_cast<int>(10 * s);
 
-        const int ops[4] = { 15, 28, 45, 78 };
-        const wchar_t* opL[4] = { L"15% Хрусталь", L"28% Стекло", L"45% Матовый", L"78% Плотный" };
+        const int ops[4] = { 15, 40, 75, 100 };
+        const wchar_t* opL[4] = { L"15% Хрусталь", L"40% Стекло", L"75% Матовый", L"100% Плотный" };
         int ow = (cw - gap * 3) / 4, oh = static_cast<int>(27 * s);
         for (int i = 0; i < 4; ++i) {
             int x = px + i * (ow + gap);
-            bool act = (i == 0 && m_state.islandOpacity <= 18) ||
-                       (i == 1 && m_state.islandOpacity > 18 && m_state.islandOpacity <= 35) ||
-                       (i == 2 && m_state.islandOpacity > 35 && m_state.islandOpacity <= 60) ||
-                       (i == 3 && m_state.islandOpacity > 60);
+            bool act = (i == 0 && m_state.islandOpacity <= 24) ||
+                       (i == 1 && m_state.islandOpacity > 24 && m_state.islandOpacity <= 58) ||
+                       (i == 2 && m_state.islandOpacity > 58 && m_state.islandOpacity <= 88) ||
+                       (i == 3 && m_state.islandOpacity > 88);
             DrawControlPill(m_cvHdc, x, cy, x + ow, cy + oh, opL[i], act, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
             AddHit(x, cy, x + ow, cy + oh, SettingsAction::SetOpacity, ops[i]);
         }
@@ -938,22 +961,25 @@ void SettingsWindow::Paint(HDC hdc) {
         DrawControlPill(m_cvHdc, px + (ow + gap) * 3, cy, px + cw, cy + th, m_state.holidayEasterEggs ? L"Праздники: вкл" : L"Праздники", m_state.holidayEasterEggs, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
         AddHit(px + (ow + gap) * 3, cy, px + cw, cy + th, SettingsAction::ToggleHolidays);
         cy += th + static_cast<int>(6 * s);
-        DrawControlPill(m_cvHdc, px, cy, px + cw, cy + static_cast<int>(26 * s),
-                        m_state.cursorHugEnabled ? L"Прыжок на курсор (обнимашки при простое 6 с): вкл" : L"Прыжок на курсор (обнимашки при простое 6 с): выкл",
+        DrawControlPill(m_cvHdc, px, cy, px + halfW, cy + static_cast<int>(26 * s),
+                        m_state.cursorHugEnabled ? L"Обнимашки курсора: вкл" : L"Обнимашки курсора: выкл",
                         m_state.cursorHugEnabled, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
-        AddHit(px, cy, px + cw, cy + static_cast<int>(26 * s), SettingsAction::ToggleCursorHug);
+        AddHit(px, cy, px + halfW, cy + static_cast<int>(26 * s), SettingsAction::ToggleCursorHug);
+        DrawControlPill(m_cvHdc, px + halfW + gap, cy, px + cw, cy + static_cast<int>(26 * s),
+                        m_state.notchMode ? L"Вид «Чёлка» (DekStyle): вкл" : L"Вид «Чёлка» (DekStyle): выкл",
+                        m_state.notchMode, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+        AddHit(px + halfW + gap, cy, px + cw, cy + static_cast<int>(26 * s), SettingsAction::ToggleNotchMode);
     } else if (m_tab == 2) {
-        // === ПЕРСОНАЖИ: SPOTLIGHT + 5x5 HD CHIBI AVATAR GALLERY ===
+        // === ПЕРСОНАЖИ: SPOTLIGHT + 5x5 HD CHIBI AVATAR GALLERY (Total Black) ===
         int spotH = static_cast<int>(74 * s);
         uint8_t hR, hG, hB; GetChibiCategoryColor(static_cast<int>(m_state.chibi), hR, hG, hB);
         FillRRect(static_cast<float>(px), static_cast<float>(cy), static_cast<float>(px + cw), static_cast<float>(cy + spotH),
-                  13.0f * s, PackARGB(255, 22, 30, 44), PackARGB(255, 16, 22, 34),
-                  PackARGB(155, hR, hG, hB), PackARGB(75, hR, hG, hB), 1.2f * s);
-        DrawRadialGlow(static_cast<float>(px + 42 * s), static_cast<float>(cy + spotH * 0.5f), 42.0f * s, 32.0f * s, hR, hG, hB, 56);
+                  13.0f * s, PackARGB(255, 17, 17, 20), PackARGB(255, 14, 14, 17),
+                  PackARGB(255, 42, 42, 48), PackARGB(255, 34, 34, 39), 1.0f * s);
         DrawChibiSprite(m_state.chibi, static_cast<float>(px + 42 * s), static_cast<float>(cy + spotH * 0.5f), 58.0f * s, 255);
         DrawTextFit(m_cvHdc, m_fTitle, ChibiEngine::GetChibiDisplayName(m_state.chibi),
                     px + static_cast<int>(84 * s), cy + static_cast<int>(14 * s), px + cw - static_cast<int>(130 * s), cy + static_cast<int>(38 * s),
-                    RGB(248, 252, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                    RGB(245, 245, 247), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         wchar_t fBuf[140] = {};
         int compH = m_state.chibiCompanionMinutes / 60;
         int compM = m_state.chibiCompanionMinutes % 60;
@@ -963,9 +989,9 @@ void SettingsWindow::Paint(HDC hdc) {
             swprintf_s(fBuf, L"%s · Ур. %d (%d/%d XP) · Вместе %dч %02dм", ChibiEngine::GetFriendshipTitle(fLvl), fLvl, m_state.chibiFriendshipXp, fNext, compH, compM);
         }
         DrawTextFit(m_cvHdc, m_fSmall, fBuf, px + static_cast<int>(84 * s), cy + static_cast<int>(36 * s),
-                    px + cw - static_cast<int>(130 * s), cy + static_cast<int>(52 * s), RGB(255, 222, 126), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                    px + cw - static_cast<int>(130 * s), cy + static_cast<int>(52 * s), RGB(205, 205, 212), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         DrawTextFit(m_cvHdc, m_fSmall, ChibiEngine::GetFriendshipPerk(fLvl), px + static_cast<int>(84 * s), cy + static_cast<int>(51 * s),
-                    px + cw - static_cast<int>(130 * s), cy + static_cast<int>(66 * s), RGB(152, 224, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                    px + cw - static_cast<int>(130 * s), cy + static_cast<int>(66 * s), RGB(132, 132, 140), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         DrawControlPill(m_cvHdc, px + cw - static_cast<int>(120 * s), cy + static_cast<int>(21 * s),
                         px + cw - static_cast<int>(12 * s), cy + static_cast<int>(53 * s), L"Случайный", false, m_hoverIdx == m_hitCount, 9.0f * s, hR, hG, hB);
         AddHit(px + cw - static_cast<int>(120 * s), cy + static_cast<int>(21 * s),
@@ -981,19 +1007,16 @@ void SettingsWindow::Paint(HDC hdc) {
             auto ct = static_cast<ChibiType>(ci);
             bool act = (m_state.chibi == ct);
             bool hov = (m_hoverIdx == m_hitCount);
-            uint8_t cr, cgC, cb; GetChibiCategoryColor(ci, cr, cgC, cb);
             FillRRect(static_cast<float>(x0), static_cast<float>(y0), static_cast<float>(x0 + bW), static_cast<float>(y0 + bH),
-                      10.0f * s,
-                      act ? PackARGB(255, static_cast<uint8_t>(20 + cr / 7), static_cast<uint8_t>(28 + cgC / 7), static_cast<uint8_t>(40 + cb / 7))
-                          : (hov ? PackARGB(255, 32, 42, 60) : PackARGB(255, 22, 29, 43)),
-                      act ? PackARGB(255, 16, 22, 34) : PackARGB(255, 17, 23, 35),
-                      act ? PackARGB(240, cr, cgC, cb) : (hov ? PackARGB(170, cr, cgC, cb) : PackARGB(110, 48, 62, 86)),
-                      act ? PackARGB(130, cr, cgC, cb) : PackARGB(90, 28, 36, 52), act ? 1.5f * s : 1.0f * s);
-            if (act) DrawRadialGlow(static_cast<float>(x0 + bW * 0.5f), static_cast<float>(y0 + 24 * s), 26.0f * s, 20.0f * s, cr, cgC, cb, 54);
+                      11.0f * s,
+                      act ? PackARGB(255, 28, 28, 33) : (hov ? PackARGB(255, 22, 22, 26) : PackARGB(255, 16, 16, 19)),
+                      act ? PackARGB(255, 22, 22, 26) : PackARGB(255, 14, 14, 17),
+                      act ? PackARGB(255, 232, 234, 240) : (hov ? PackARGB(255, 72, 72, 82) : PackARGB(255, 36, 36, 41)),
+                      act ? PackARGB(255, 200, 202, 210) : PackARGB(255, 30, 30, 34), act ? 1.4f * s : 1.0f * s);
             DrawChibiSprite(ct, static_cast<float>(x0 + bW * 0.5f), static_cast<float>(y0 + 24 * s), 40.0f * s, 255);
             DrawTextFit(m_cvHdc, m_fSmall, ChibiEngine::GetChibiDisplayName(ct),
                         x0 + 3, y0 + static_cast<int>(45 * s), x0 + bW - 3, y0 + bH - 2,
-                        act ? RGB(252, 254, 255) : RGB(194, 208, 228), DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                        act ? RGB(245, 245, 247) : RGB(154, 154, 162), DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             AddHit(x0, y0, x0 + bW, y0 + bH, SettingsAction::SetChibi, ci);
         }
         cy += ((kChibiCount + cols - 1) / cols) * (bH + cg) + static_cast<int>(10 * s);
@@ -1026,9 +1049,9 @@ void SettingsWindow::Paint(HDC hdc) {
         int showW = uwCount > 16 ? 16 : uwCount;
         if (showW == 0) {
             FillRRect(static_cast<float>(px), static_cast<float>(cy), static_cast<float>(px + cw), static_cast<float>(cy + 62 * s),
-                      12.0f * s, PackARGB(255, 22, 29, 43), PackARGB(255, 18, 24, 36), PackARGB(120, 48, 62, 86), PackARGB(90, 28, 36, 52), 1.0f * s);
+                      12.0f * s, PackARGB(255, 17, 17, 20), PackARGB(255, 14, 14, 17), PackARGB(255, 38, 38, 43), PackARGB(255, 32, 32, 36), 1.0f * s);
             DrawTextFit(m_cvHdc, m_fSmall, L"Словарь пока пуст — печатайте с включённым Т9, и программа запомнит ваши слова автоматически.",
-                        px + 16, cy, px + cw - 16, cy + static_cast<int>(62 * s), RGB(144, 162, 192), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                        px + 16, cy, px + cw - 16, cy + static_cast<int>(62 * s), RGB(132, 132, 140), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             cy += static_cast<int>(74 * s);
         } else {
             for (int i = 0; i < showW; ++i) {
@@ -1051,12 +1074,12 @@ void SettingsWindow::Paint(HDC hdc) {
 
         int ih = static_cast<int>(94 * s);
         FillRRect(static_cast<float>(px), static_cast<float>(cy), static_cast<float>(px + cw), static_cast<float>(cy + ih),
-                  12.0f * s, PackARGB(255, 22, 29, 43), PackARGB(255, 17, 23, 35), PackARGB(130, 50, 64, 88), PackARGB(90, 28, 36, 52), 1.0f * s);
+                  12.0f * s, PackARGB(255, 17, 17, 20), PackARGB(255, 14, 14, 17), PackARGB(255, 38, 38, 43), PackARGB(255, 32, 32, 36), 1.0f * s);
         DrawTextFit(m_cvHdc, m_fSmall,
                     L"• Клик по слову выше удаляет его из словаря. Файл: %LOCALAPPDATA%\\DesktopSnow\\t9_words.txt\n"
                     L"• Сокращения хранятся в формате: слово[TAB]замена (удобно править в Блокноте).\n"
                     L"• Пробел чинит опечатки, жи/ши, ча/ща, ghbdtn→привет, CapsLock, ставит запятые и « — ».",
-                    px + 16, cy + 12, px + cw - 16, cy + ih - 8, RGB(154, 172, 202), DT_LEFT | DT_WORDBREAK);
+                    px + 16, cy + 12, px + cw - 16, cy + ih - 8, RGB(148, 148, 156), DT_LEFT | DT_WORDBREAK);
     } else {
         // === СИСТЕМА, ПРОФИЛИ, БЭКАП, ОБНОВЛЕНИЯ ===
         DrawTextFit(m_cvHdc, m_fSmall, L"Профиль работы", px, cy, px + cw, cy + static_cast<int>(18 * s), RGB(148, 168, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1074,7 +1097,7 @@ void SettingsWindow::Paint(HDC hdc) {
         DrawToggleCard(m_cvHdc, px, cy, halfW, L"Низкий заряд (<20%)", L"Сигнал для беспроводных устройств", m_state.lowBatteryAlert, SettingsAction::ToggleLowBatAlert, m_hitCount, acR, acG, acB);
         DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Напоминание о перерыве", L"Размяться и попить воды", m_state.breakReminderEnabled, SettingsAction::ToggleBreakReminder, m_hitCount, acR, acG, acB);
         cy += static_cast<int>(58 * s);
-        DrawToggleCard(m_cvHdc, px, cy, halfW, L"Аптайм и курс USD/RUB", L"Автообновление ЦБ РФ раз в день", m_state.showUptimeCurrency, SettingsAction::ToggleUptimeCurrency, m_hitCount, acR, acG, acB);
+        DrawToggleCard(m_cvHdc, px, cy, halfW, L"Курс USD/RUB", L"Автообновление ЦБ РФ раз в день", m_state.showUptimeCurrency, SettingsAction::ToggleUptimeCurrency, m_hitCount, acR, acG, acB);
         DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Горячие клавиши", L"Ctrl+Alt+S / W / D / P / C", m_state.hotkeysEnabled, SettingsAction::ToggleHotkeys, m_hitCount, acR, acG, acB);
         cy += static_cast<int>(58 * s);
         DrawToggleCard(m_cvHdc, px, cy, halfW, L"Автозапуск с Windows", L"Тихий запуск в трее при входе", m_isAutostart, SettingsAction::ToggleAutostart, m_hitCount, acR, acG, acB);
@@ -1099,7 +1122,7 @@ void SettingsWindow::Paint(HDC hdc) {
 
     // Subtle bottom tip inside workspace
     DrawTextFit(m_cvHdc, m_fSmall, L"Издатель: DekSide  ·  Сворачивание скрывает окно в трей  ·  ПКМ — меню",
-                px, H - static_cast<int>(30 * s), px + cw, H - static_cast<int>(10 * s), RGB(104, 124, 154),
+                px, H - static_cast<int>(30 * s), px + cw, H - static_cast<int>(10 * s), RGB(96, 96, 104),
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     BitBlt(hdc, 0, 0, W, H, m_cvHdc, 0, 0, SRCCOPY);

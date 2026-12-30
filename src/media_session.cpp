@@ -4,6 +4,7 @@
 #include <wrl/implements.h>
 #include <wrl/wrappers/corewrappers.h>
 #include <windows.media.control.h>
+#include <windows.foundation.collections.h>
 #include <windows.storage.streams.h>
 #include <shcore.h>
 #include <wincodec.h>
@@ -17,6 +18,7 @@
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Wrappers::HStringReference;
 using namespace ABI::Windows::Foundation;
+using namespace ABI::Windows::Foundation::Collections;
 using namespace ABI::Windows::Media::Control;
 using namespace ABI::Windows::Storage::Streams;
 
@@ -666,17 +668,17 @@ int64_t MediaSessionMonitor::ResolveVirtualPosMs(
         } else {
             // Asymmetric clock filter: catch forward seeks/advances promptly, resist small browser buffer lag
             int64_t delta = reported - est;
-            if (delta >= 850LL) {
+            if (delta >= 750LL) {
                 est = reported;
             } else if (delta > 0) {
-                est = est + (delta * 2) / 3;
+                est = est + (delta * 3) / 4;
             } else {
                 int64_t behind = -delta;
-                bool explicitJumpBack = (rawPosMs + 1200LL < prevRawPosMs) || (behind >= 2600LL);
+                bool explicitJumpBack = (rawPosMs + 1600LL < prevRawPosMs) || (behind >= 3200LL);
                 if (explicitJumpBack && (freshTimestamp || rawPosMs < prevRawPosMs)) {
                     est = reported;
-                } else if (freshTimestamp && behind < 2600LL) {
-                    est = est + delta / 4;
+                } else if (freshTimestamp && validAgeMs <= 4500LL && behind < 3200LL) {
+                    est = est + delta / 5;
                 }
             }
         }
@@ -785,16 +787,80 @@ void MediaSessionMonitor::WorkerLoop() {
 
     wchar_t cachedTitle[96] = {}, cachedArtist[64] = {}, cachedAlbum[64] = {};
     int propRefreshTick = 0;
+    uint64_t lyricsRetryAtMs = 0;
+    int lyricsRetryCount = 0;
+
+    auto pickBestSession = [&](ComPtr<IGlobalSystemMediaTransportControlsSession>& outSess) {
+        outSess.Reset();
+        if (!manager) return;
+        // Prefer any ACTIVELY PLAYING session (especially dedicated apps like Spotify, YandexMusic, AppleMusic!)
+        ComPtr<IVectorView<GlobalSystemMediaTransportControlsSession*>> list;
+        if (SUCCEEDED(manager->GetSessions(&list)) && list.Get() != nullptr) {
+            UINT32 count = 0;
+            list->get_Size(&count);
+            if (count > 16) count = 16;
+            int bestScore = -1;
+            ComPtr<IGlobalSystemMediaTransportControlsSession> best;
+            for (UINT32 i = 0; i < count; ++i) {
+                ComPtr<IGlobalSystemMediaTransportControlsSession> cand;
+                if (FAILED(list->GetAt(i, &cand)) || !cand) continue;
+                bool playing = false;
+                ComPtr<IGlobalSystemMediaTransportControlsSessionPlaybackInfo> pbi;
+                if (SUCCEEDED(cand->GetPlaybackInfo(&pbi)) && pbi) {
+                    GlobalSystemMediaTransportControlsSessionPlaybackStatus st =
+                        GlobalSystemMediaTransportControlsSessionPlaybackStatus_Closed;
+                    if (SUCCEEDED(pbi->get_PlaybackStatus(&st))) {
+                        playing = (st == GlobalSystemMediaTransportControlsSessionPlaybackStatus_Playing);
+                    }
+                }
+                int score = playing ? 100 : 10;
+                HSTRING hsId = nullptr;
+                if (SUCCEEDED(cand->get_SourceAppUserModelId(&hsId)) && hsId) {
+                    wchar_t idBuf[96] = {};
+                    CopyHString(hsId, idBuf, 96);
+                    WindowsDeleteString(hsId);
+                    wchar_t low[96] = {};
+                    int k = 0;
+                    for (; idBuf[k] && k < 95; ++k) {
+                        wchar_t c = idBuf[k];
+                        low[k] = (c >= L'A' && c <= L'Z') ? static_cast<wchar_t>(c + 32) : c;
+                    }
+                    low[k] = 0;
+                    if (wcsstr(low, L"spotify") || wcsstr(low, L"yandex") || wcsstr(low, L"applemusic") ||
+                        wcsstr(low, L"aimp") || wcsstr(low, L"foobar") || wcsstr(low, L"tidal") || wcsstr(low, L"deezer")) {
+                        score += 25;
+                    }
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = cand;
+                }
+            }
+            if (best && bestScore >= 100) {
+                outSess = best;
+                return;
+            }
+            manager->GetCurrentSession(&outSess);
+            if (!outSess && best) outSess = best;
+            return;
+        }
+        manager->GetCurrentSession(&outSess);
+    };
 
     while (InterlockedCompareExchange(&m_stopFlag, 0, 0) == 0) {
         ComPtr<IGlobalSystemMediaTransportControlsSession> session;
-        if (manager) {
-            manager->GetCurrentSession(&session);
-        }
+        pickBestSession(session);
 
         if (session.Get() != hookedSession.Get()) {
             unhookSession();
             hookedSession = session;
+            cachedTitle[0] = 0;
+            cachedArtist[0] = 0;
+            cachedAlbum[0] = 0;
+            m_lastHasThumb = false;
+            m_hasTimelineAnchor = false;
+            lyricsRetryAtMs = 0;
+            lyricsRetryCount = 0;
             InterlockedExchange(&propsDirty, 1);
             if (hookedSession) {
                 using TlHandlerT = ITypedEventHandler<GlobalSystemMediaTransportControlsSession*, TimelinePropertiesChangedEventArgs*>;
@@ -986,14 +1052,26 @@ void MediaSessionMonitor::WorkerLoop() {
                 m_snap.lyricsVersion++;
                 lstrcpynW(m_lastTrackKey, trackKey, 168);
                 m_lyricsReqSeq++;
+                lyricsRetryCount = 0;
                 if (cachedTitle[0] != 0) {
                     lstrcpynW(m_reqArtist, cachedArtist, 64);
                     lstrcpynW(m_reqTitle, cachedTitle, 96);
                     m_lyricsPending = true;
+                    lyricsRetryAtMs = tlSampleMs + 4500ULL;
                     if (m_hLyricsWake) SetEvent(m_hLyricsWake);
                 } else {
                     m_lyricsPending = false;
+                    lyricsRetryAtMs = 0;
                 }
+            } else if (m_snap.lyricCount == 0 && !m_lyricsPending && cachedTitle[0] != 0 &&
+                       lyricsRetryCount < 1 && lyricsRetryAtMs > 0 && tlSampleMs >= lyricsRetryAtMs) {
+                // One-shot retry in case the first lrclib.net call failed transiently
+                lyricsRetryCount = 1;
+                lyricsRetryAtMs = 0;
+                lstrcpynW(m_reqArtist, cachedArtist, 64);
+                lstrcpynW(m_reqTitle, cachedTitle, 96);
+                m_lyricsPending = true;
+                if (m_hLyricsWake) SetEvent(m_hLyricsWake);
             }
             LeaveCriticalSection(&m_lock);
         }
