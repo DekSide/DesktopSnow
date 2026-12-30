@@ -4,8 +4,8 @@
 1 RT_MANIFEST "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION 2,5,0,0
-PRODUCTVERSION 2,5,0,0
+FILEVERSION 2,6,1,0
+PRODUCTVERSION 2,6,1,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -18,12 +18,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "DekSide"
             VALUE "FileDescription", "DesktopSnow — Live Desktop Companion & Dynamic Island"
-            VALUE "FileVersion", "2.5.0.0"
+            VALUE "FileVersion", "2.6.1.0"
             VALUE "InternalName", "DesktopSnow"
             VALUE "LegalCopyright", "Copyright (C) 2026 DekSide"
             VALUE "OriginalFilename", "DesktopSnow.exe"
             VALUE "ProductName", "DesktopSnow"
-            VALUE "ProductVersion", "2.5.0.0"
+            VALUE "ProductVersion", "2.6.1.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -74,3 +74,21 @@ END
 245 RCDATA "sprites/fig_summer_1.png"
 246 RCDATA "sprites/fig_autumn_0.png"
 247 RCDATA "sprites/fig_autumn_1.png"
+
+// Embedded 128x128 RGBA PNG Desktop Pet sprites (resources 250..265)
+250 RCDATA "sprites/chibi_25.png"
+251 RCDATA "sprites/chibi_26.png"
+252 RCDATA "sprites/chibi_27.png"
+253 RCDATA "sprites/chibi_28.png"
+254 RCDATA "sprites/chibi_29.png"
+255 RCDATA "sprites/chibi_30.png"
+256 RCDATA "sprites/chibi_31.png"
+257 RCDATA "sprites/chibi_32.png"
+258 RCDATA "sprites/chibi_33.png"
+259 RCDATA "sprites/chibi_34.png"
+260 RCDATA "sprites/chibi_35.png"
+261 RCDATA "sprites/chibi_36.png"
+262 RCDATA "sprites/chibi_37.png"
+263 RCDATA "sprites/chibi_38.png"
+264 RCDATA "sprites/chibi_39.png"
+265 RCDATA "sprites/chibi_40.png"

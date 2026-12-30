@@ -37,6 +37,11 @@ public:
     void SetVolume01(float vol01);
     void AdjustVolumePct(int deltaPct);
     void ToggleMute();
+    // 100% real two-way synced Windows Microphone & Discord audio session controls
+    bool GetMicState(bool* outMuted);
+    bool ToggleMicMute();
+    bool GetDiscordAudioState(bool* outFound, bool* outMuted);
+    bool ToggleDiscordMute();
     const AudioTelemetry& Telemetry() const { return m_telemetry; }
 
 private:

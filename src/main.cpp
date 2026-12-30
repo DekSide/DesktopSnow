@@ -239,6 +239,30 @@ void LoadSettings(ds::AppSettings& s) {
     }
     s.cursorHugEnabled = readDword(L"CursorHugEnabled", 1) != 0;
     s.notchMode = readDword(L"NotchMode", 0) != 0;
+    s.notchStyle = ds::ClampInt(static_cast<int>(readDword(L"NotchStyle", 0)), 0, 9);
+    s.notchRimStyle = ds::ClampInt(static_cast<int>(readDword(L"NotchRimStyle", 0)), 0, 9);
+    s.notchSize = ds::ClampInt(static_cast<int>(readDword(L"NotchSize", 1)), 0, 2);
+    s.notchWidthPreset = ds::ClampInt(static_cast<int>(readDword(L"NotchWidthPreset", 1)), 0, 2);
+    s.notchEarStyle = ds::ClampInt(static_cast<int>(readDword(L"NotchEarStyle", 1)), 0, 3);
+    s.notchCornerStyle = ds::ClampInt(static_cast<int>(readDword(L"NotchCornerStyle", 1)), 0, 2);
+    s.notchAudioGlow = readDword(L"NotchAudioGlow", 1) != 0;
+    s.notchShowSeconds = readDword(L"NotchShowSeconds", 0) != 0;
+    s.notchShowDate = readDword(L"NotchShowDate", 0) != 0;
+    s.notchShowSysMini = readDword(L"NotchShowSysMini", 0) != 0;
+    s.notchShowWeatherMini = readDword(L"NotchShowWeatherMini", 0) != 0;
+    s.notchShowMusicBar = readDword(L"NotchShowMusicBar", 1) != 0;
+    s.notchShowCapsDot = readDword(L"NotchShowCapsDot", 1) != 0;
+    s.notchChargeGlow = readDword(L"NotchChargeGlow", 1) != 0;
+    s.autoCollapseSec = ds::ClampInt(static_cast<int>(readDword(L"AutoCollapseSec", 0)), 0, 60);
+    s.scrollAction = ds::ClampInt(static_cast<int>(readDword(L"ScrollAction", 0)), 0, 2);
+    s.companionTabMode = ds::ClampInt(static_cast<int>(readDword(L"CompanionTabMode", 0)), 0, 1);
+    s.notchShowBattery = readDword(L"NotchShowBattery", 1) != 0;
+    s.notchShowColorBtn = readDword(L"NotchShowColorBtn", 1) != 0;
+    s.notchShowPinBtn = readDword(L"NotchShowPinBtn", 1) != 0;
+    s.notchShowGearBtn = readDword(L"NotchShowGearBtn", 1) != 0;
+    s.notchShowDndBadge = readDword(L"NotchShowDndBadge", 1) != 0;
+    s.hoverExpandEnabled = readDword(L"HoverExpandEnabled", 0) != 0;
+    s.useClassicFigurines = readDword(L"UseClassicFigurines", 0) != 0;
     s.profile = static_cast<ds::AppProfile>(ds::ClampInt(static_cast<int>(readDword(L"Profile", 0)), 0, 3));
     s.weatherOverride = static_cast<ds::WeatherOverride>(ds::ClampInt(static_cast<int>(readDword(L"WeatherOverride", 0)), 0, ds::kWeatherOverrideCount - 1));
     s.lyricOffsetMs = ds::ClampInt(static_cast<int>(readDword(L"LyricOffsetMs", 3000)) - 3000, -3000, 3000);
@@ -309,6 +333,30 @@ void SaveSettings(const ds::AppSettings& s) {
     writeDword(L"ChibiCompanionMin", static_cast<DWORD>(s.chibiCompanionMinutes));
     writeDword(L"CursorHugEnabled", s.cursorHugEnabled ? 1u : 0u);
     writeDword(L"NotchMode", s.notchMode ? 1u : 0u);
+    writeDword(L"NotchStyle", static_cast<DWORD>(ds::ClampInt(s.notchStyle, 0, 9)));
+    writeDword(L"NotchRimStyle", static_cast<DWORD>(ds::ClampInt(s.notchRimStyle, 0, 9)));
+    writeDword(L"NotchSize", static_cast<DWORD>(ds::ClampInt(s.notchSize, 0, 2)));
+    writeDword(L"NotchWidthPreset", static_cast<DWORD>(ds::ClampInt(s.notchWidthPreset, 0, 2)));
+    writeDword(L"NotchEarStyle", static_cast<DWORD>(ds::ClampInt(s.notchEarStyle, 0, 3)));
+    writeDword(L"NotchCornerStyle", static_cast<DWORD>(ds::ClampInt(s.notchCornerStyle, 0, 2)));
+    writeDword(L"NotchAudioGlow", s.notchAudioGlow ? 1u : 0u);
+    writeDword(L"NotchShowSeconds", s.notchShowSeconds ? 1u : 0u);
+    writeDword(L"NotchShowDate", s.notchShowDate ? 1u : 0u);
+    writeDword(L"NotchShowSysMini", s.notchShowSysMini ? 1u : 0u);
+    writeDword(L"NotchShowWeatherMini", s.notchShowWeatherMini ? 1u : 0u);
+    writeDword(L"NotchShowMusicBar", s.notchShowMusicBar ? 1u : 0u);
+    writeDword(L"NotchShowCapsDot", s.notchShowCapsDot ? 1u : 0u);
+    writeDword(L"NotchChargeGlow", s.notchChargeGlow ? 1u : 0u);
+    writeDword(L"AutoCollapseSec", static_cast<DWORD>(ds::ClampInt(s.autoCollapseSec, 0, 60)));
+    writeDword(L"ScrollAction", static_cast<DWORD>(ds::ClampInt(s.scrollAction, 0, 2)));
+    writeDword(L"CompanionTabMode", static_cast<DWORD>(ds::ClampInt(s.companionTabMode, 0, 1)));
+    writeDword(L"NotchShowBattery", s.notchShowBattery ? 1u : 0u);
+    writeDword(L"NotchShowColorBtn", s.notchShowColorBtn ? 1u : 0u);
+    writeDword(L"NotchShowPinBtn", s.notchShowPinBtn ? 1u : 0u);
+    writeDword(L"NotchShowGearBtn", s.notchShowGearBtn ? 1u : 0u);
+    writeDword(L"NotchShowDndBadge", s.notchShowDndBadge ? 1u : 0u);
+    writeDword(L"HoverExpandEnabled", s.hoverExpandEnabled ? 1u : 0u);
+    writeDword(L"UseClassicFigurines", s.useClassicFigurines ? 1u : 0u);
     writeDword(L"Profile", static_cast<DWORD>(s.profile));
     writeDword(L"WeatherOverride", static_cast<DWORD>(s.weatherOverride));
     writeDword(L"LyricOffsetMs", static_cast<DWORD>(ds::ClampInt(s.lyricOffsetMs, -3000, 3000) + 3000));
@@ -518,6 +566,18 @@ void SyncIslandExtra(AppState& app) {
     app.island.SetAudioVisualOptions(app.settings.musicVisualizerEnabled, app.settings.extendedEqEnabled, app.settings.nightTintEnabled);
     app.island.SetCursorHugEnabled(app.settings.cursorHugEnabled);
     app.island.SetNotchMode(app.settings.notchMode);
+    app.island.SetNotchOptions(app.settings.notchStyle, app.settings.notchSize,
+                               app.settings.notchShowBattery, app.settings.notchShowColorBtn,
+                               app.settings.notchShowPinBtn, app.settings.notchShowGearBtn,
+                               app.settings.notchShowDndBadge, app.settings.hoverExpandEnabled);
+    app.island.SetNotchAdvanced(app.settings.notchRimStyle, app.settings.notchWidthPreset,
+                                app.settings.notchEarStyle, app.settings.notchCornerStyle,
+                                app.settings.notchAudioGlow, app.settings.notchShowSeconds,
+                                app.settings.notchShowDate, app.settings.notchShowSysMini,
+                                app.settings.notchShowWeatherMini, app.settings.notchShowMusicBar,
+                                app.settings.notchShowCapsDot, app.settings.notchChargeGlow,
+                                app.settings.autoCollapseSec, app.settings.scrollAction);
+    app.sim.SetUseClassicFigurines(app.settings.useClassicFigurines);
     app.island.SetCompanionMinutes(app.settings.chibiCompanionMinutes);
     app.island.SetFocusStats(app.settings.focusTodayCycles, app.settings.focusTodayMinutes);
     if (app.settings.usdRubRate > 1.0f) {
@@ -979,10 +1039,134 @@ void HandleSettingsAction(void* ctx, ds::SettingsAction act, int val) {
         app.island.SetNotchMode(app.settings.notchMode);
         SaveSettings(app.settings);
         break;
-    case ds::SettingsAction::ToggleMiniEq:
-        app.settings.showMiniEqEdge = !app.settings.showMiniEqEdge;
+    case ds::SettingsAction::SetNotchStyle:
+        app.settings.notchStyle = ds::ClampInt(val, 0, 9);
         SyncIslandExtra(app); SaveSettings(app.settings);
         break;
+    case ds::SettingsAction::SetNotchRimStyle:
+        app.settings.notchRimStyle = ds::ClampInt(val, 0, 9);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetNotchSize:
+        app.settings.notchSize = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetNotchWidth:
+        app.settings.notchWidthPreset = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetNotchEar:
+        app.settings.notchEarStyle = ds::ClampInt(val, 0, 3);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetNotchCorner:
+        app.settings.notchCornerStyle = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetAutoCollapse:
+        app.settings.autoCollapseSec = ds::ClampInt(val, 0, 60);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetScrollAction:
+        app.settings.scrollAction = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchAudioGlow:
+        app.settings.notchAudioGlow = !app.settings.notchAudioGlow;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchSeconds:
+        app.settings.notchShowSeconds = !app.settings.notchShowSeconds;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchDate:
+        app.settings.notchShowDate = !app.settings.notchShowDate;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchSysMini:
+        app.settings.notchShowSysMini = !app.settings.notchShowSysMini;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchWeatherMini:
+        app.settings.notchShowWeatherMini = !app.settings.notchShowWeatherMini;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchMusicBar:
+        app.settings.notchShowMusicBar = !app.settings.notchShowMusicBar;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchCapsDot:
+        app.settings.notchShowCapsDot = !app.settings.notchShowCapsDot;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchChargeGlow:
+        app.settings.notchChargeGlow = !app.settings.notchChargeGlow;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::EmptyTrash:
+        SHEmptyRecycleBinW(app.hwnd, nullptr, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+        app.island.ShowSpeechBubble(L"\u041a\u043e\u0440\u0437\u0438\u043d\u0430 \u043e\u0447\u0438\u0449\u0435\u043d\u0430!", 2.6f);
+        break;
+    case ds::SettingsAction::LockPc:
+        LockWorkStation();
+        break;
+    case ds::SettingsAction::SetCompanionTab:
+        app.settings.companionTabMode = ds::ClampInt(val, 0, 1);
+        SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchBattery:
+        app.settings.notchShowBattery = !app.settings.notchShowBattery;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchColor:
+        app.settings.notchShowColorBtn = !app.settings.notchShowColorBtn;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchPin:
+        app.settings.notchShowPinBtn = !app.settings.notchShowPinBtn;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchGear:
+        app.settings.notchShowGearBtn = !app.settings.notchShowGearBtn;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleNotchDndBadge:
+        app.settings.notchShowDndBadge = !app.settings.notchShowDndBadge;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleHoverExpand:
+        app.settings.hoverExpandEnabled = !app.settings.hoverExpandEnabled;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleClassicFigurines:
+        app.settings.useClassicFigurines = !app.settings.useClassicFigurines;
+        app.sim.SetUseClassicFigurines(app.settings.useClassicFigurines);
+        SaveSettings(app.settings);
+        app.island.ShowSpeechBubble(app.settings.useClassicFigurines
+            ? L"\u041a\u043b\u0430\u0441\u0441\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u0444\u0438\u0433\u0443\u0440\u043a\u0438!"
+            : L"HD-\u0444\u0438\u0433\u0443\u0440\u043a\u0438 \u0432\u043a\u043b\u044e\u0447\u0435\u043d\u044b", 2.8f);
+        break;
+    case ds::SettingsAction::ToggleDesktopIcons: {
+        HWND hProg = FindWindowW(L"Progman", nullptr);
+        HWND hView = hProg ? FindWindowExW(hProg, nullptr, L"SHELLDLL_DefView", nullptr) : nullptr;
+        if (!hView) {
+            HWND hWork = nullptr;
+            while ((hWork = FindWindowExW(nullptr, hWork, L"WorkerW", nullptr)) != nullptr) {
+                HWND v = FindWindowExW(hWork, nullptr, L"SHELLDLL_DefView", nullptr);
+                if (v) { hView = v; break; }
+            }
+        }
+        if (hView) {
+            BOOL vis = IsWindowVisible(hView);
+            ShowWindow(hView, vis ? SW_HIDE : SW_SHOW);
+            app.island.ShowSpeechBubble(vis
+                ? L"\u0418\u043a\u043e\u043d\u043a\u0438 \u0441\u0442\u043e\u043b\u0430 \u0441\u043a\u0440\u044b\u0442\u044b"
+                : L"\u0418\u043a\u043e\u043d\u043a\u0438 \u0441\u0442\u043e\u043b\u0430 \u043f\u043e\u043a\u0430\u0437\u0430\u043d\u044b", 2.4f);
+        } else {
+            app.island.ShowSpeechBubble(L"\u0420\u0430\u0431\u043e\u0447\u0438\u0439 \u0441\u0442\u043e\u043b \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d", 2.4f);
+        }
+        break;
+    }
     case ds::SettingsAction::ToggleLayoutInd:
         app.settings.showLayoutCapsInd = !app.settings.showLayoutCapsInd;
         SyncIslandExtra(app); SaveSettings(app.settings);

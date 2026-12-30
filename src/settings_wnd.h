@@ -29,7 +29,6 @@ enum class SettingsAction : int {
     ToggleExtendedEq,
     ToggleNightTint,
     RandomTheme,
-    ToggleMiniEq,
     ToggleLayoutInd,
     ToggleSpeechBubbles,
     ToggleHolidays,
@@ -37,6 +36,34 @@ enum class SettingsAction : int {
     RandomChibi,
     ToggleCursorHug,
     ToggleNotchMode,
+    SetNotchStyle,
+    SetNotchRimStyle,
+    SetNotchSize,
+    SetNotchWidth,
+    SetNotchEar,
+    SetNotchCorner,
+    SetAutoCollapse,
+    SetScrollAction,
+    ToggleNotchAudioGlow,
+    ToggleNotchSeconds,
+    ToggleNotchDate,
+    ToggleNotchSysMini,
+    ToggleNotchWeatherMini,
+    ToggleNotchMusicBar,
+    ToggleNotchCapsDot,
+    ToggleNotchChargeGlow,
+    ToggleNotchBattery,
+    ToggleNotchColor,
+    ToggleNotchPin,
+    ToggleNotchGear,
+    ToggleNotchDndBadge,
+    ToggleHoverExpand,
+    ToggleClassicFigurines,
+    ToggleDesktopIcons,
+    EmptyTrash,
+    LockPc,
+    SetCompanionTab,
+    SetNotchSubTab,
     TogglePerch,
     TriggerGuest,
     ToggleT9,
@@ -113,10 +140,13 @@ private:
     bool m_isPerched = false;
     bool m_isAutostart = false;
     float m_dpi = 1.0f;
-    int m_tab = 0; // 0=Осадки, 1=Остров, 2=Персонажи, 3=Т9, 4=Система
+    int m_tab = 0; // 0=Осадки, 1=Остров, 2=Чёлка, 3=Персонажи/Питомцы, 4=Т9, 5=Система
+    int m_notchSubTab = 0; // 0=Стиль, 1=Форма, 2=Опции
+    bool m_searchFocused = false;
+    wchar_t m_search[36] = L"";
     int m_hoverIdx = -1;
     int m_hitCount = 0;
-    HitItem m_hits[76] = {};
+    HitItem m_hits[112] = {};
     wchar_t m_updateStatus[96] = L"";
 
     HDC m_cvHdc = nullptr;

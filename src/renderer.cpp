@@ -1181,17 +1181,19 @@ void Renderer::DrawFigurineForSeason(Season season, float cx, float gy, float s,
     int sIdx = static_cast<int>(season) & 3;
     int propSlot = 4 + sIdx * 2 + pick;
     int resId = 240 + sIdx * 2 + pick;
-    if (const uint32_t* src = EnsurePropSprite(propSlot, resId)) {
-        // Soft ground contact shadow
-        FillAARoundRect(cx - 17.0f * s, gy - 3.0f * s, cx + 17.0f * s, gy + 1.0f * s, 2.0f * s, 90, 24, 32, 48, sim, checkClip);
-        float drawSz = 56.0f * s;
-        float x0f = cx - drawSz * 0.5f;
-        float y0f = gy - drawSz + 5.0f * s;
-        int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
-        BlitPropPremul(m_pixels, m_width, m_height, src, x0f, y0f, drawSz, sim, checkClip,
-                       &ix0, &iy0, &ix1, &iy1, &drew);
-        if (drew) MarkDirty(ix0, iy0, ix1, iy1);
-        return;
+    if (!sim.UseClassicFigurines()) {
+        if (const uint32_t* src = EnsurePropSprite(propSlot, resId)) {
+            // Soft ground contact shadow
+            FillAARoundRect(cx - 17.0f * s, gy - 3.0f * s, cx + 17.0f * s, gy + 1.0f * s, 2.0f * s, 90, 24, 32, 48, sim, checkClip);
+            float drawSz = 56.0f * s;
+            float x0f = cx - drawSz * 0.5f;
+            float y0f = gy - drawSz + 5.0f * s;
+            int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
+            BlitPropPremul(m_pixels, m_width, m_height, src, x0f, y0f, drawSz, sim, checkClip,
+                           &ix0, &iy0, &ix1, &iy1, &drew);
+            if (drew) MarkDirty(ix0, iy0, ix1, iy1);
+            return;
+        }
     }
 
     if (season == Season::Winter) {

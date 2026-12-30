@@ -1,4 +1,5 @@
 #include "audio_monitor.h"
+#include <endpointvolume.h>
 #include "types.h"
 #include <mmdeviceapi.h>
 #include <audioclient.h>
@@ -543,6 +544,123 @@ void AudioMonitor::Update(float dt) {
             m_telemetry.bands[b] = (m_telemetry.bands16[b * 2] + m_telemetry.bands16[b * 2 + 1]) * 0.5f;
         }
     }
+}
+
+bool AudioMonitor::GetMicState(bool* outMuted) {
+    if (!m_enumerator) return false;
+    IMMDevice* pMic = nullptr;
+    if (FAILED(m_enumerator->GetDefaultAudioEndpoint(eCapture, eCommunications, &pMic)) || !pMic) {
+        if (FAILED(m_enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &pMic)) || !pMic) return false;
+    }
+    IAudioEndpointVolume* pVol = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(pMic->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&pVol))) && pVol) {
+        BOOL m = FALSE;
+        if (SUCCEEDED(pVol->GetMute(&m))) {
+            if (outMuted) *outMuted = (m != FALSE);
+            ok = true;
+        }
+        pVol->Release();
+    }
+    pMic->Release();
+    return ok;
+}
+
+bool AudioMonitor::ToggleMicMute() {
+    if (!m_enumerator) return false;
+    IMMDevice* pMic = nullptr;
+    if (FAILED(m_enumerator->GetDefaultAudioEndpoint(eCapture, eCommunications, &pMic)) || !pMic) {
+        if (FAILED(m_enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, &pMic)) || !pMic) return false;
+    }
+    IAudioEndpointVolume* pVol = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(pMic->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&pVol))) && pVol) {
+        BOOL m = FALSE;
+        if (SUCCEEDED(pVol->GetMute(&m))) {
+            ok = SUCCEEDED(pVol->SetMute(m ? FALSE : TRUE, nullptr));
+        }
+        pVol->Release();
+    }
+    pMic->Release();
+    return ok;
+}
+
+bool AudioMonitor::GetDiscordAudioState(bool* outFound, bool* outMuted) {
+    if (outFound) *outFound = false;
+    if (outMuted) *outMuted = false;
+    if (!m_sessionMgr) return false;
+    IAudioSessionEnumerator* pEnum = nullptr;
+    if (FAILED(m_sessionMgr->GetSessionEnumerator(&pEnum)) || !pEnum) return false;
+    int count = 0;
+    pEnum->GetCount(&count);
+    if (count > 48) count = 48;
+    bool foundAny = false, anyUnmuted = false;
+    for (int i = 0; i < count; ++i) {
+        IAudioSessionControl* ctrl = nullptr;
+        if (FAILED(pEnum->GetSession(i, &ctrl)) || !ctrl) continue;
+        IAudioSessionControl2* ctrl2 = nullptr;
+        ISimpleAudioVolume* sav = nullptr;
+        if (SUCCEEDED(ctrl->QueryInterface(__uuidof(IAudioSessionControl2), reinterpret_cast<void**>(&ctrl2))) &&
+            SUCCEEDED(ctrl->QueryInterface(__uuidof(ISimpleAudioVolume), reinterpret_cast<void**>(&sav))) &&
+            ctrl2 && sav) {
+            DWORD pid = 0;
+            ctrl2->GetProcessId(&pid);
+            if (pid != 0) {
+                wchar_t exe[64] = {};
+                ExtractExeStemFromPid(pid, exe, 64);
+                if (wcsstr(exe, L"discord")) {
+                    foundAny = true;
+                    BOOL m = FALSE;
+                    if (SUCCEEDED(sav->GetMute(&m)) && !m) anyUnmuted = true;
+                }
+            }
+        }
+        if (sav) sav->Release();
+        if (ctrl2) ctrl2->Release();
+        ctrl->Release();
+    }
+    pEnum->Release();
+    if (outFound) *outFound = foundAny;
+    if (outMuted) *outMuted = (foundAny && !anyUnmuted);
+    return foundAny;
+}
+
+bool AudioMonitor::ToggleDiscordMute() {
+    if (!m_sessionMgr) return false;
+    bool found = false, curMuted = false;
+    GetDiscordAudioState(&found, &curMuted);
+    if (!found) return false;
+    BOOL newMute = curMuted ? FALSE : TRUE;
+    IAudioSessionEnumerator* pEnum = nullptr;
+    if (FAILED(m_sessionMgr->GetSessionEnumerator(&pEnum)) || !pEnum) return false;
+    int count = 0;
+    pEnum->GetCount(&count);
+    if (count > 48) count = 48;
+    bool anySet = false;
+    for (int i = 0; i < count; ++i) {
+        IAudioSessionControl* ctrl = nullptr;
+        if (FAILED(pEnum->GetSession(i, &ctrl)) || !ctrl) continue;
+        IAudioSessionControl2* ctrl2 = nullptr;
+        ISimpleAudioVolume* sav = nullptr;
+        if (SUCCEEDED(ctrl->QueryInterface(__uuidof(IAudioSessionControl2), reinterpret_cast<void**>(&ctrl2))) &&
+            SUCCEEDED(ctrl->QueryInterface(__uuidof(ISimpleAudioVolume), reinterpret_cast<void**>(&sav))) &&
+            ctrl2 && sav) {
+            DWORD pid = 0;
+            ctrl2->GetProcessId(&pid);
+            if (pid != 0) {
+                wchar_t exe[64] = {};
+                ExtractExeStemFromPid(pid, exe, 64);
+                if (wcsstr(exe, L"discord")) {
+                    if (SUCCEEDED(sav->SetMute(newMute, nullptr))) anySet = true;
+                }
+            }
+        }
+        if (sav) sav->Release();
+        if (ctrl2) ctrl2->Release();
+        ctrl->Release();
+    }
+    pEnum->Release();
+    return anySet;
 }
 
 } // namespace ds

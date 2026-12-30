@@ -126,6 +126,13 @@ public:
     bool IsCursorHugEnabled() const { return m_cursorHugEnabled; }
     void SetNotchMode(bool enabled);
     bool IsNotchMode() const { return m_notchMode; }
+    void SetNotchOptions(int style, int size, bool showBat, bool showColor, bool showPin, bool showGear, bool showDnd, bool hoverExpand);
+    void SetNotchAdvanced(int rimStyle, int widthPreset, int earStyle, int cornerStyle,
+                          bool audioGlow, bool showSeconds, bool showDate, bool showSysMini,
+                          bool showWeatherMini, bool showMusicBar, bool showCapsDot, bool chargeGlow,
+                          int autoCollapseSec, int scrollAction);
+    static const wchar_t* GetNotchStyleName(int idx);
+    static const wchar_t* GetNotchRimStyleName(int idx);
     bool IsDndActive() const;
     void SetDndMinutes(int mins);
     void SetCompanionMinutes(int mins) { m_companionMinutes = mins > 0 ? mins : 0; }
@@ -197,12 +204,17 @@ private:
         HIT_HOME_PLAIN,
         HIT_HOME_REC,
         HIT_HOME_CMD,
+        HIT_HOME_TRASH,
+        HIT_HOME_LOCK,
+        HIT_HOME_FOCUS25,
         HIT_SYS_DISCORD_MIC,
         HIT_SYS_DISCORD_DEAF,
         HIT_SYS_DND_30,
         HIT_SYS_DND_60,
         HIT_SYS_DND_120,
         HIT_SYS_DND_OFF,
+        HIT_SYS_PRIVACY_OPEN,
+        HIT_SYS_BATTERY_REFRESH,
         HIT_NOTCH_SETTINGS,
         HIT_CHIBI,
         HIT_GUEST_CHIBI,
@@ -402,14 +414,43 @@ private:
     bool m_prevOutsideRBtn = false;
     uint64_t m_lastEqRescanMs = 0;
     bool m_notchMode = false;
+    int m_notchStyle = 0;
+    int m_notchRimStyle = 0;
+    int m_notchSize = 1;
+    int m_notchWidthPreset = 1;
+    int m_notchEarStyle = 1;
+    int m_notchCornerStyle = 1;
+    bool m_notchAudioGlow = true;
+    bool m_notchShowSeconds = false;
+    bool m_notchShowDate = false;
+    bool m_notchShowSysMini = false;
+    bool m_notchShowWeatherMini = false;
+    bool m_notchShowMusicBar = true;
+    bool m_notchShowCapsDot = true;
+    bool m_notchChargeGlow = true;
+    int m_autoCollapseSec = 0;
+    float m_autoCollapseAccum = 0.0f;
+    int m_scrollAction = 0;
+    bool m_notchShowBattery = true;
+    bool m_notchShowColorBtn = true;
+    bool m_notchShowPinBtn = true;
+    bool m_notchShowGearBtn = true;
+    bool m_notchShowDndBadge = true;
+    bool m_hoverExpandEnabled = false;
+    float m_hoverExpandAccum = 0.0f;
     uint64_t m_dndUntilMs = 0;
     bool m_discordRunning = false;
+    bool m_discordAudioFound = false;
     bool m_discordMuted = false;
-    bool m_discordDeafened = false;
+    bool m_micAvailable = false;
+    bool m_micMuted = false;
+    int m_dndSelectedMin = 0;
     wchar_t m_privacyStatus[64] = L"\u041d\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u044e\u0442\u0441\u044f";
     bool m_privacyActive = false;
+    bool m_privacyCamActive = false;
     uint64_t m_lastPrivacyScanMs = 0;
     bool m_colorPickerArmed = false;
+    bool m_colorPickerWaitRelease = false;
     IslandTab m_activeTab = IslandTab::Telemetry;
     bool m_hovered = false;
     bool m_hoveringChibi = false;

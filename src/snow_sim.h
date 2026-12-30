@@ -64,6 +64,8 @@ public:
     int ScreenH() const { return m_screenH; }
     float DpiScale() const { return m_dpiScale; }
     Season CurrentSeason() const { return m_season; }
+    void SetUseClassicFigurines(bool classic) { m_useClassicFigurines = classic; }
+    bool UseClassicFigurines() const { return m_useClassicFigurines; }
 
     // Helper for renderer Z-order clipping above a window or behind foreground windows
     int GetCeilingYForPile(int pileIdx, int screenX) const;
@@ -133,6 +135,7 @@ private:
     ChibiType m_activeChibi = ChibiType::SpiderMan;
 
     bool m_liveWeatherSync = false;
+    bool m_useClassicFigurines = false;
     LiveWeatherKind m_liveWeatherKind = LiveWeatherKind::Clear;
     float m_weatherWindKmh = 8.0f;
     float m_lightningFlash = 0.0f;

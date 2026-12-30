@@ -130,6 +130,21 @@ void GetThemePalette(IslandTheme th, Season season,
     case IslandTheme::AutumnPumpkin:
         fillT = PackARGB(255, 66, 30, 14); fillB = PackARGB(255, 34, 15, 8);
         rimC = PackARGB(255, 255, 154, 48); acR = 255; acG = 148; acB = 42; break;
+    case IslandTheme::MatteCharcoal:
+        fillT = PackARGB(255, 22, 23, 27); fillB = PackARGB(255, 22, 23, 27);
+        rimC = PackARGB(255, 62, 64, 74); acR = 220; acG = 224; acB = 234; break;
+    case IslandTheme::MatteSlate:
+        fillT = PackARGB(255, 34, 37, 44); fillB = PackARGB(255, 34, 37, 44);
+        rimC = PackARGB(255, 78, 84, 98); acR = 192; acG = 204; acB = 224; break;
+    case IslandTheme::MatteNavy:
+        fillT = PackARGB(255, 16, 24, 42); fillB = PackARGB(255, 16, 24, 42);
+        rimC = PackARGB(255, 56, 78, 120); acR = 112; acG = 172; acB = 255; break;
+    case IslandTheme::MatteForest:
+        fillT = PackARGB(255, 17, 32, 26); fillB = PackARGB(255, 17, 32, 26);
+        rimC = PackARGB(255, 54, 96, 76); acR = 96; acG = 214; acB = 152; break;
+    case IslandTheme::MatteBurgundy:
+        fillT = PackARGB(255, 38, 18, 24); fillB = PackARGB(255, 38, 18, 24);
+        rimC = PackARGB(255, 98, 52, 64); acR = 242; acG = 112; acB = 138; break;
     default: // LiquidGlass
         fillT = PackARGB(255, 24, 34, 54); fillB = PackARGB(255, 12, 18, 32);
         rimC = PackARGB(255, 214, 238, 255); acR = 98; acG = 216; acB = 255; break;
@@ -355,13 +370,18 @@ void SettingsWindow::DrawNavIcon(int idx, float cx, float cy, float sz, uint8_t 
                   PackARGB(0, r, g, b), PackARGB(0, r, g, b), PackARGB(a, r, g, b), PackARGB(a, r, g, b), t * 1.5f);
         DrawAAEl(cx + sz * 0.45f, cy, sz * 0.22f, sz * 0.22f, r, g, b, a);
         break;
-    case 2: // Sparkle / Heroes star
+    case 2: // Notch silhouette (DekStyle)
+        DrawAALine(cx - sz * 1.15f, cy - sz * 0.58f, cx + sz * 1.15f, cy - sz * 0.58f, t * 1.1f, r, g, b, a);
+        FillRRect(cx - sz * 0.82f, cy - sz * 0.58f, cx + sz * 0.82f, cy + sz * 0.55f, sz * 0.42f,
+                  PackARGB(a, r, g, b), PackARGB(a, r, g, b), 0, 0, 0.0f);
+        break;
+    case 3: // Sparkle / Heroes star
         DrawAALine(cx, cy - sz, cx, cy + sz, t * 1.1f, r, g, b, a);
         DrawAALine(cx - sz, cy, cx + sz, cy, t * 1.1f, r, g, b, a);
         DrawAAEl(cx, cy, sz * 0.38f, sz * 0.38f, r, g, b, a);
         DrawAAEl(cx + sz * 0.65f, cy - sz * 0.65f, sz * 0.18f, sz * 0.18f, r, g, b, a);
         break;
-    case 3: // Keyboard / T9
+    case 4: // Keyboard / T9
         FillRRect(cx - sz * 1.1f, cy - sz * 0.72f, cx + sz * 1.1f, cy + sz * 0.72f, sz * 0.28f,
                   PackARGB(0, r, g, b), PackARGB(0, r, g, b), PackARGB(a, r, g, b), PackARGB(a, r, g, b), t * 1.4f);
         DrawAALine(cx - sz * 0.45f, cy + sz * 0.28f, cx + sz * 0.45f, cy + sz * 0.28f, t * 0.9f, r, g, b, a);
@@ -411,15 +431,17 @@ void SettingsWindow::DrawThemePillArt(float x0, float y0, float x1, float y1, Is
 
     // Opacity-modulated body (DekStyle Black is always deep pitch-black opaque!)
     uint8_t bodyA = (th == IslandTheme::Obsidian || th >= IslandTheme::WinterSnowFrame)
-        ? 252
+        ? 255
         : static_cast<uint8_t>(ClampInt(110 + (opacityPct * 142) / 100, 100, 252));
     uint32_t fT = (fillT & 0x00FFFFFFu) | (static_cast<uint32_t>(bodyA) << 24);
     uint32_t fB = (fillB & 0x00FFFFFFu) | (static_cast<uint32_t>(ClampInt(bodyA + 14, 0, 255)) << 24);
     FillRRect(x0, y0, x1, y1, rad, fT, fB, rimC, PackARGB(190, ChR(rimC), ChG(rimC), ChB(rimC)), showPreviewClock ? 1.5f * m_dpi : 1.15f * m_dpi);
 
-    // Top specular glass highlight
-    FillRRect(x0 + rad * 0.65f, y0 + 2.0f * m_dpi, x1 - rad * 0.65f, y0 + h * 0.28f, h * 0.12f,
-              PackARGB(46, 255, 255, 255), PackARGB(0, 255, 255, 255), 0, 0, 0.0f);
+    // Top specular glass highlight (skipped for solid Matte & DekStyle Black non-glass styles!)
+    if (th < IslandTheme::MatteCharcoal && th != IslandTheme::Obsidian) {
+        FillRRect(x0 + rad * 0.65f, y0 + 2.0f * m_dpi, x1 - rad * 0.65f, y0 + h * 0.28f, h * 0.12f,
+                  PackARGB(46, 255, 255, 255), PackARGB(0, 255, 255, 255), 0, 0, 0.0f);
+    }
 
     if (brackets) {
         float bl = h * 0.34f;
@@ -663,7 +685,7 @@ void SettingsWindow::Close() {
 }
 
 void SettingsWindow::AddHit(int x0, int y0, int x1, int y1, SettingsAction act, int val, int tabSw) {
-    if (m_hitCount >= 76) return;
+    if (m_hitCount >= 112) return;
     HitItem& hi = m_hits[m_hitCount++];
     hi.rc = { x0, y0, x1, y1 };
     hi.act = act;
@@ -704,25 +726,34 @@ void SettingsWindow::Paint(HDC hdc) {
     DrawTextFit(m_cvHdc, m_fTab, L"DesktopSnow", brandX, static_cast<int>(16 * s), sideW - rPad, static_cast<int>(34 * s), RGB(245, 245, 247), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     DrawTextFit(m_cvHdc, m_fSmall, L"Версия " DS_VERSION_SHORT_W, brandX, static_cast<int>(33 * s), sideW - rPad, static_cast<int>(47 * s), RGB(118, 118, 126), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    // 5 Navigation Items — Screenshot 2 macOS Total Black style with rounded colorful square badges + section labels!
+    // 6 Navigation Items — macOS Total Black style with rounded colorful square badges + section labels!
     struct NavSpec { const wchar_t* label; const wchar_t* section; uint8_t br, bg, bb; };
-    static const NavSpec kNav[5] = {
+    static const NavSpec kNav[6] = {
         { L"Осадки",         nullptr,            110, 114, 124 },
         { L"Остров и стили", nullptr,            191,  90, 242 },
+        { L"Чёлка",          nullptr,             52, 168, 255 },
         { L"Персонажи",      L"МЕДИА И ВИД",     255,  69,  98 },
         { L"Т9 и словарь",   L"СИСТЕМА",          94,  92, 230 },
         { L"Система",        nullptr,             48, 209,  88 }
     };
-    // Minimal Search bar at top of sidebar (matching Screenshot 2!)
+    // Working Live Search bar at top of sidebar (click & type to jump to any tab!)
     FillRRect(static_cast<float>(rPad), static_cast<float>(58 * s),
               static_cast<float>(sideW - rPad), static_cast<float>(84 * s),
               8.0f * s, PackARGB(255, 22, 22, 26), PackARGB(255, 18, 18, 22),
-              PackARGB(255, 42, 42, 48), PackARGB(255, 36, 36, 42), 1.0f * s);
-    DrawTextFit(m_cvHdc, m_fSmall, L"Q  Поиск настроек", rPad + static_cast<int>(10 * s), static_cast<int>(58 * s),
-                sideW - rPad - 6, static_cast<int>(84 * s), RGB(114, 114, 124), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+              m_searchFocused ? PackARGB(255, 118, 168, 255) : PackARGB(255, 42, 42, 48),
+              m_searchFocused ? PackARGB(255, 86, 132, 220) : PackARGB(255, 36, 36, 42), 1.0f * s);
+    {
+        wchar_t sDisp[48] = {};
+        if (m_search[0]) swprintf_s(sDisp, L"%s%s", m_search, m_searchFocused ? L"|" : L"");
+        else lstrcpynW(sDisp, m_searchFocused ? L"|" : L"Поиск настроек", 48);
+        DrawTextFit(m_cvHdc, m_fSmall, sDisp, rPad + static_cast<int>(10 * s), static_cast<int>(58 * s),
+                    sideW - rPad - 6, static_cast<int>(84 * s),
+                    m_search[0] ? RGB(240, 242, 248) : RGB(114, 114, 124), DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        AddHit(rPad, static_cast<int>(58 * s), sideW - rPad, static_cast<int>(84 * s), SettingsAction::None, 999);
+    }
 
-    int navY = static_cast<int>(96 * s), navH = static_cast<int>(33 * s);
-    for (int i = 0; i < 5; ++i) {
+    int navY = static_cast<int>(96 * s), navH = static_cast<int>(31 * s);
+    for (int i = 0; i < 6; ++i) {
         if (kNav[i].section) {
             navY += static_cast<int>(8 * s);
             DrawTextFit(m_cvHdc, m_fSmall, kNav[i].section, rPad + static_cast<int>(8 * s), navY,
@@ -781,19 +812,21 @@ void SettingsWindow::Paint(HDC hdc) {
     int gap = static_cast<int>(8 * s);
     int halfW = (cw - gap) / 2;
 
-    const wchar_t* pageTitles[5] = {
+    const wchar_t* pageTitles[6] = {
         L"Сезон и осадки",
         L"Dynamic Island и стили",
-        L"Коллекция персонажей",
+        L"Студия «Чёлка» (DekStyle)",
+        L"Герои (25) и питомцы (16)",
         L"Системный Т9 и словарь",
         L"Система и профили"
     };
-    const wchar_t* pageDescs[5] = {
-        L"Физика окон, уборщики, погода и плавность анимации",
-        L"Внешний вид острова, сезонные рамки и аудиоэффекты",
-        L"25 детализированных героев · перетащите с острова или ждите 6 с для обнимашек",
+    const wchar_t* pageDescs[6] = {
+        L"Физика окон, уборщики, классические фигурки, погода и плавность",
+        L"12 тем стекла/сезонов + 5 чистых матовых стилей без бликов",
+        L"10 стилей корпуса × 10 плавных SDF-обводок, форма, опции бара и виджеты",
+        L"Переключайтесь между 25 героями и 16 анимированными питомцами",
         L"Умное исправление, автопунктуация и личный словарь",
-        L"Профили, уведомления, резервная копия .dsnow и обновления"
+        L"Профили, уведомления, быстрые действия, бэкап .dsnow и обновления"
     };
     DrawTextFit(m_cvHdc, m_fTitle, pageTitles[m_tab], px, static_cast<int>(16 * s), px + cw - static_cast<int>(92 * s), static_cast<int>(42 * s), RGB(245, 245, 247), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     // Screenshot 2 top-right rounded "Выход" pill button
@@ -818,7 +851,7 @@ void SettingsWindow::Paint(HDC hdc) {
     if (m_tab == 0) {
         // === ОСАДКИ ===
         const wchar_t* sLbl[4] = { L"Зима", L"Весна", L"Лето", L"Осень" };
-        int sw = (cw - gap * 3) / 4, sh = static_cast<int>(62 * s);
+        int sw = (cw - gap * 3) / 4, sh = static_cast<int>(56 * s);
         for (int i = 0; i < 4; ++i) {
             int x0 = px + i * (sw + gap);
             bool act = (static_cast<int>(m_state.season) == i);
@@ -830,16 +863,16 @@ void SettingsWindow::Paint(HDC hdc) {
                       act ? PackARGB(255, 22, 22, 26) : PackARGB(255, 14, 14, 17),
                       act ? PackARGB(255, 232, 234, 240) : (hov ? PackARGB(255, 68, 68, 76) : PackARGB(255, 38, 38, 43)),
                       act ? PackARGB(255, 200, 202, 210) : PackARGB(255, 32, 32, 36), act ? 1.4f * s : 1.0f * s);
-            DrawSeasonEmblem(i, static_cast<float>(x0 + sw * 0.5f), static_cast<float>(cy + 22 * s), 8.2f * s, act ? 255 : 175);
-            DrawTextFit(m_cvHdc, m_fBtn, sLbl[i], x0 + 4, cy + static_cast<int>(36 * s), x0 + sw - 4, cy + sh - 4,
+            DrawSeasonEmblem(i, static_cast<float>(x0 + sw * 0.5f), static_cast<float>(cy + 20 * s), 8.0f * s, act ? 255 : 175);
+            DrawTextFit(m_cvHdc, m_fBtn, sLbl[i], x0 + 4, cy + static_cast<int>(33 * s), x0 + sw - 4, cy + sh - 3,
                         act ? RGB(245, 245, 247) : RGB(154, 154, 162), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             AddHit(x0, cy, x0 + sw, cy + sh, SettingsAction::SetSeason, i);
         }
-        cy += sh + static_cast<int>(16 * s);
+        cy += sh + static_cast<int>(12 * s);
 
         auto drawSegRow = [&](const wchar_t* title, const wchar_t* const labels[3], int curVal, SettingsAction act, const int vals[3]) {
-            DrawTextFit(m_cvHdc, m_fSmall, title, px, cy, px + static_cast<int>(136 * s), cy + static_cast<int>(32 * s), RGB(142, 142, 150), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            int bx0 = px + static_cast<int>(142 * s), bwAll = cw - static_cast<int>(142 * s), bh = static_cast<int>(32 * s);
+            DrawTextFit(m_cvHdc, m_fSmall, title, px, cy, px + static_cast<int>(136 * s), cy + static_cast<int>(30 * s), RGB(142, 142, 150), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            int bx0 = px + static_cast<int>(142 * s), bwAll = cw - static_cast<int>(142 * s), bh = static_cast<int>(30 * s);
             FillRRect(static_cast<float>(bx0), static_cast<float>(cy), static_cast<float>(bx0 + bwAll), static_cast<float>(cy + bh),
                       9.0f * s, PackARGB(255, 16, 16, 19), PackARGB(255, 14, 14, 17), PackARGB(255, 36, 36, 41), PackARGB(255, 32, 32, 36), 1.0f * s);
             int ip = 3, swSeg = (bwAll - ip * 2) / 3;
@@ -858,7 +891,7 @@ void SettingsWindow::Paint(HDC hdc) {
                             active ? RGB(245, 245, 247) : RGB(142, 142, 150), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 AddHit(x, cy + ip, x + swSeg, cy + bh - ip, act, vals[i]);
             }
-            cy += bh + static_cast<int>(9 * s);
+            cy += bh + static_cast<int>(7 * s);
         };
         const wchar_t* dL[3] = { L"Лёгкий", L"Средний", L"Сильный" };
         const int dV[3] = { 0, 1, 2 };
@@ -887,7 +920,9 @@ void SettingsWindow::Paint(HDC hdc) {
         cy += static_cast<int>(58 * s);
         DrawToggleCard(m_cvHdc, px, cy, halfW, L"Пауза в играх", L"Прятать в полноэкранном режиме", m_state.hideInFullscreen, SettingsAction::ToggleHideFullscreen, m_hitCount, acR, acG, acB);
         DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Живая погода", L"Дождь, ветер и гроза из сети", m_state.liveWeatherSync, SettingsAction::ToggleLiveWeather, m_hitCount, acR, acG, acB);
-        cy += static_cast<int>(64 * s);
+        cy += static_cast<int>(56 * s);
+        DrawToggleCard(m_cvHdc, px, cy, cw, L"Классические фигурки после уборки", L"Старые процедурные снеговики, бонсай, подсолнухи, тыквы вместо HD-спрайтов", m_state.useClassicFigurines, SettingsAction::ToggleClassicFigurines, m_hitCount, acR, acG, acB);
+        cy += static_cast<int>(58 * s);
 
         int bh = static_cast<int>(38 * s);
         int t3W = (cw - gap * 2) / 3;
@@ -910,22 +945,22 @@ void SettingsWindow::Paint(HDC hdc) {
         DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Поверх всех окон", L"Удерживать даже над играми", m_state.islandPinnedTop, SettingsAction::ToggleIslandPin, m_hitCount, acR, acG, acB);
         cy += static_cast<int>(56 * s);
 
-        DrawTextFit(m_cvHdc, m_fSmall, L"Стиль оформления (12 тем: жидкое стекло и сезонные рамки)", px, cy, px + cw - static_cast<int>(116 * s), cy + static_cast<int>(22 * s), RGB(148, 168, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        DrawControlPill(m_cvHdc, px + cw - static_cast<int>(108 * s), cy - 1, px + cw, cy + static_cast<int>(21 * s), L"Случайный", false, m_hoverIdx == m_hitCount, 7.0f * s, acR, acG, acB);
-        AddHit(px + cw - static_cast<int>(108 * s), cy - 1, px + cw, cy + static_cast<int>(21 * s), SettingsAction::RandomTheme);
-        cy += static_cast<int>(25 * s);
+        DrawTextFit(m_cvHdc, m_fSmall, L"Стиль оформления (12 стекло/сезон + 5 чистых матовых без бликов)", px, cy, px + cw - static_cast<int>(108 * s), cy + static_cast<int>(20 * s), RGB(148, 168, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawControlPill(m_cvHdc, px + cw - static_cast<int>(102 * s), cy - 1, px + cw, cy + static_cast<int>(19 * s), L"Случайный", false, m_hoverIdx == m_hitCount, 7.0f * s, acR, acG, acB);
+        AddHit(px + cw - static_cast<int>(102 * s), cy - 1, px + cw, cy + static_cast<int>(19 * s), SettingsAction::RandomTheme);
+        cy += static_cast<int>(23 * s);
 
-        int gCol = 4, gGap = static_cast<int>(6 * s);
+        int gCol = 5, gGap = static_cast<int>(5 * s);
         int gW = (cw - gGap * (gCol - 1)) / gCol;
-        int gH = static_cast<int>(46 * s);
+        int gH = static_cast<int>(39 * s);
         for (int ti = 0; ti < kThemeCount; ++ti) {
-            int r = ti / 4, c = ti % 4;
+            int r = ti / gCol, c = ti % gCol;
             int x0 = px + c * (gW + gGap), y0 = cy + r * (gH + gGap);
             auto th = static_cast<IslandTheme>(ti);
             DrawStyleSwatch(m_cvHdc, x0, y0, x0 + gW, y0 + gH, th, m_state.theme == th, m_hoverIdx == m_hitCount, acR, acG, acB);
             AddHit(x0, y0, x0 + gW, y0 + gH, SettingsAction::SetTheme, ti);
         }
-        cy += gH * 3 + gGap * 2 + static_cast<int>(10 * s);
+        cy += ((kThemeCount + gCol - 1) / gCol) * (gH + gGap) + static_cast<int>(6 * s);
 
         const int ops[4] = { 15, 40, 75, 100 };
         const wchar_t* opL[4] = { L"15% Хрусталь", L"40% Стекло", L"75% Матовый", L"100% Плотный" };
@@ -952,8 +987,8 @@ void SettingsWindow::Paint(HDC hdc) {
         AddHit(px + (ow + gap) * 3, cy, px + cw, cy + th, SettingsAction::ToggleNightTint);
         cy += th + static_cast<int>(7 * s);
 
-        DrawControlPill(m_cvHdc, px, cy, px + ow, cy + th, m_state.showMiniEqEdge ? L"Мини-EQ: вкл" : L"Мини-EQ", m_state.showMiniEqEdge, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
-        AddHit(px, cy, px + ow, cy + th, SettingsAction::ToggleMiniEq);
+        DrawControlPill(m_cvHdc, px, cy, px + ow, cy + th, L"Иконки стола", false, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+        AddHit(px, cy, px + ow, cy + th, SettingsAction::ToggleDesktopIcons);
         DrawControlPill(m_cvHdc, px + (ow + gap), cy, px + ow * 2 + gap, cy + th, m_state.showLayoutCapsInd ? L"RU/EN: вкл" : L"RU/EN/CAPS", m_state.showLayoutCapsInd, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
         AddHit(px + (ow + gap), cy, px + ow * 2 + gap, cy + th, SettingsAction::ToggleLayoutInd);
         DrawControlPill(m_cvHdc, px + (ow + gap) * 2, cy, px + ow * 3 + gap * 2, cy + th, m_state.chibiSpeechBubbles ? L"Реплики: вкл" : L"Реплики чиби", m_state.chibiSpeechBubbles, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
@@ -970,6 +1005,149 @@ void SettingsWindow::Paint(HDC hdc) {
                         m_state.notchMode, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
         AddHit(px + halfW + gap, cy, px + cw, cy + static_cast<int>(26 * s), SettingsAction::ToggleNotchMode);
     } else if (m_tab == 2) {
+        // === СТУДИЯ «ЧЁЛКА» (DEKSTYLE) — LIVE PREVIEW + 3 CLEAN SUB-TABS ===
+        static const uint8_t kPrevBody[10][3] = {
+            {0,0,0}, {16,17,22}, {22,23,29}, {12,24,42}, {36,14,30},
+            {12,32,24}, {38,18,12}, {24,10,44}, {10,18,36}, {24,12,14}
+        };
+        static const uint8_t kPrevRim[10][3] = {
+            {0,0,0}, {78,82,96}, {210,216,228}, {96,228,220}, {188,118,255},
+            {84,218,255}, {acR,acG,acB}, {255,204,96}, {255,68,96}, {72,248,148}
+        };
+        int prevH = static_cast<int>(64 * s);
+        FillRRect(static_cast<float>(px), static_cast<float>(cy), static_cast<float>(px + cw), static_cast<float>(cy + prevH),
+                  13.0f * s, PackARGB(255, 22, 24, 30), PackARGB(255, 14, 16, 22),
+                  PackARGB(255, 42, 44, 52), PackARGB(255, 34, 36, 44), 1.0f * s);
+        float nw = (m_state.notchWidthPreset == 0 ? 186.0f : (m_state.notchWidthPreset == 2 ? 276.0f : 228.0f)) * s;
+        float nh = (m_state.notchSize == 0 ? 26.0f : (m_state.notchSize == 2 ? 36.0f : 30.0f)) * s;
+        float nr = (m_state.notchCornerStyle == 0 ? nh * 0.5f : (m_state.notchCornerStyle == 2 ? 6.0f * s : 12.0f * s));
+        float ncx = px + cw * 0.5f;
+        int bs = ClampInt(m_state.notchStyle, 0, 9), rs = ClampInt(m_state.notchRimStyle, 0, 9);
+        uint32_t nbC = PackARGB(255, kPrevBody[bs][0], kPrevBody[bs][1], kPrevBody[bs][2]);
+        uint32_t nrC = (rs == 0) ? nbC : PackARGB(255, kPrevRim[rs][0], kPrevRim[rs][1], kPrevRim[rs][2]);
+        if (rs == 3 || rs == 4 || rs == 5 || rs == 7 || rs == 8 || rs == 9) {
+            DrawRadialGlow(ncx, static_cast<float>(cy) + nh * 0.5f, nw * 0.56f, nh * 0.9f, kPrevRim[rs][0], kPrevRim[rs][1], kPrevRim[rs][2], 52);
+        }
+        FillRRect(ncx - nw * 0.5f, static_cast<float>(cy), ncx + nw * 0.5f, static_cast<float>(cy) + nh,
+                  nr, nbC, nbC, nrC, nrC, (rs == 0) ? 0.0f : 1.5f * s);
+        SYSTEMTIME stN = {}; GetLocalTime(&stN);
+        wchar_t nClk[24] = {};
+        if (m_state.notchShowSeconds) swprintf_s(nClk, L"%02d:%02d:%02d", stN.wHour, stN.wMinute, stN.wSecond);
+        else swprintf_s(nClk, L"%02d:%02d", stN.wHour, stN.wMinute);
+        DrawTextFit(m_cvHdc, m_fBtn, nClk, static_cast<int>(ncx - nw * 0.5f + 14 * s), cy,
+                    static_cast<int>(ncx + 20 * s), static_cast<int>(cy + nh), RGB(245, 245, 247), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        if (m_state.notchShowBattery) {
+            FillRRect(ncx + nw * 0.5f - 44 * s, static_cast<float>(cy) + (nh - 15 * s) * 0.5f,
+                      ncx + nw * 0.5f - 10 * s, static_cast<float>(cy) + (nh + 15 * s) * 0.5f,
+                      4.2f * s, PackARGB(255, 48, 198, 86), PackARGB(255, 48, 198, 86), 0, 0, 0.0f);
+            DrawTextFit(m_cvHdc, m_fSmall, L"85%", static_cast<int>(ncx + nw * 0.5f - 44 * s), cy,
+                        static_cast<int>(ncx + nw * 0.5f - 10 * s), static_cast<int>(cy + nh), RGB(10, 20, 12), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
+        wchar_t prInfo[128] = {};
+        swprintf_s(prInfo, L"%s  ·  Обводка: %s", DynamicIsland::GetNotchStyleName(bs), DynamicIsland::GetNotchRimStyleName(rs));
+        DrawTextFit(m_cvHdc, m_fSmall, prInfo, px, static_cast<int>(cy + nh + 4 * s), px + cw, cy + prevH - 4, RGB(144, 146, 156), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        cy += prevH + static_cast<int>(8 * s);
+
+        // Sub-tab segmented switcher: [Стиль и обводка] [Форма и колёсико] [Виджеты и бар]
+        const wchar_t* nSub[3] = { L"Стиль и обводка", L"Форма и поведение", L"Виджеты и бар" };
+        int sbW = (cw - gap * 2) / 3;
+        for (int i = 0; i < 3; ++i) {
+            int x0 = px + i * (sbW + gap);
+            DrawControlPill(m_cvHdc, x0, cy, x0 + sbW, cy + static_cast<int>(28 * s), nSub[i],
+                            m_notchSubTab == i, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+            AddHit(x0, cy, x0 + sbW, cy + static_cast<int>(28 * s), SettingsAction::SetNotchSubTab, i);
+        }
+        cy += static_cast<int>(38 * s);
+
+        if (m_notchSubTab == 0) {
+            DrawToggleCard(m_cvHdc, px, cy, halfW, L"Режим «Чёлка» (DekStyle)", L"Плотная панель у верхнего края", m_state.notchMode, SettingsAction::ToggleNotchMode, m_hitCount, acR, acG, acB);
+            DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Аудио-свечение обводки", L"Пульсация в такт басам", m_state.notchAudioGlow, SettingsAction::ToggleNotchAudioGlow, m_hitCount, acR, acG, acB);
+            cy += static_cast<int>(60 * s);
+
+            DrawTextFit(m_cvHdc, m_fSmall, L"Стиль корпуса чёлки (10 вариантов: OLED, сезонные, атмосфера)", px, cy, px + cw, cy + static_cast<int>(18 * s), RGB(148, 168, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            cy += static_cast<int>(22 * s);
+            int c5 = (cw - gap * 4) / 5;
+            for (int i = 0; i < 10; ++i) {
+                int r = i / 5, c = i % 5;
+                int x0 = px + c * (c5 + gap), y0 = cy + r * static_cast<int>(38 * s);
+                DrawControlPill(m_cvHdc, x0, y0, x0 + c5, y0 + static_cast<int>(32 * s),
+                                DynamicIsland::GetNotchStyleName(i), m_state.notchStyle == i, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+                AddHit(x0, y0, x0 + c5, y0 + static_cast<int>(32 * s), SettingsAction::SetNotchStyle, i);
+            }
+            cy += static_cast<int>(88 * s);
+
+            DrawTextFit(m_cvHdc, m_fSmall, L"Стиль чистой SDF-обводки (отдельно от корпуса, без пикселей!)", px, cy, px + cw, cy + static_cast<int>(18 * s), RGB(148, 168, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            cy += static_cast<int>(22 * s);
+            for (int i = 0; i < 10; ++i) {
+                int r = i / 5, c = i % 5;
+                int x0 = px + c * (c5 + gap), y0 = cy + r * static_cast<int>(38 * s);
+                DrawControlPill(m_cvHdc, x0, y0, x0 + c5, y0 + static_cast<int>(32 * s),
+                                DynamicIsland::GetNotchRimStyleName(i), m_state.notchRimStyle == i, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+                AddHit(x0, y0, x0 + c5, y0 + static_cast<int>(32 * s), SettingsAction::SetNotchRimStyle, i);
+            }
+        } else if (m_notchSubTab == 1) {
+            auto segRowN = [&](const wchar_t* lbl, const wchar_t* const* opts, int n, int cur, SettingsAction act) {
+                DrawTextFit(m_cvHdc, m_fSmall, lbl, px, cy, px + cw, cy + static_cast<int>(16 * s), RGB(148, 168, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                cy += static_cast<int>(20 * s);
+                int bw = (cw - gap * (n - 1)) / n;
+                for (int i = 0; i < n; ++i) {
+                    int x0 = px + i * (bw + gap);
+                    DrawControlPill(m_cvHdc, x0, cy, x0 + bw, cy + static_cast<int>(30 * s), opts[i], cur == i, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+                    AddHit(x0, cy, x0 + bw, cy + static_cast<int>(30 * s), act, i);
+                }
+                cy += static_cast<int>(39 * s);
+            };
+            const wchar_t* hOpts[3] = { L"Тонкая (26)", L"Стандарт (30)", L"Высокая (36)" };
+            segRowN(L"Высота свёрнутой чёлки", hOpts, 3, m_state.notchSize, SettingsAction::SetNotchSize);
+            const wchar_t* wOpts[3] = { L"Компактная", L"Стандартная", L"Широкая" };
+            segRowN(L"Ширина свёрнутой чёлки / острова", wOpts, 3, m_state.notchWidthPreset, SettingsAction::SetNotchWidth);
+            const wchar_t* eOpts[4] = { L"Мягкие", L"Классика", L"Острые", L"Без ушек" };
+            segRowN(L"Изгиб верхних «ушек»", eOpts, 4, m_state.notchEarStyle, SettingsAction::SetNotchEar);
+            const wchar_t* cOpts[3] = { L"Капля (скругл.)", L"Классика", L"Чёткий угол" };
+            segRowN(L"Нижние углы чёлки", cOpts, 3, m_state.notchCornerStyle, SettingsAction::SetNotchCorner);
+            const wchar_t* aOpts[4] = { L"Выкл", L"10 сек", L"20 сек", L"30 сек" };
+            const int aVals[4] = { 0, 10, 20, 30 };
+            DrawTextFit(m_cvHdc, m_fSmall, L"Автосворачивание (если курсор ушёл)", px, cy, px + halfW, cy + static_cast<int>(16 * s), RGB(148, 168, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextFit(m_cvHdc, m_fSmall, L"Колёсико на свёрнутом острове", px + halfW + gap, cy, px + cw, cy + static_cast<int>(16 * s), RGB(148, 168, 198), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            cy += static_cast<int>(20 * s);
+            int aw = (halfW - gap * 3) / 4;
+            for (int i = 0; i < 4; ++i) {
+                int x0 = px + i * (aw + gap);
+                DrawControlPill(m_cvHdc, x0, cy, x0 + aw, cy + static_cast<int>(30 * s), aOpts[i], m_state.autoCollapseSec == aVals[i], m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+                AddHit(x0, cy, x0 + aw, cy + static_cast<int>(30 * s), SettingsAction::SetAutoCollapse, aVals[i]);
+            }
+            const wchar_t* scOpts[3] = { L"Ничего", L"Звук", L"Герои" };
+            int sw3 = (halfW - gap * 2) / 3;
+            for (int i = 0; i < 3; ++i) {
+                int x0 = px + halfW + gap + i * (sw3 + gap);
+                DrawControlPill(m_cvHdc, x0, cy, x0 + sw3, cy + static_cast<int>(30 * s), scOpts[i], m_state.scrollAction == i, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+                AddHit(x0, cy, x0 + sw3, cy + static_cast<int>(30 * s), SettingsAction::SetScrollAction, i);
+            }
+        } else {
+            DrawToggleCard(m_cvHdc, px, cy, halfW, L"Секунды в часах", L"Формат ЧЧ:ММ:СС", m_state.notchShowSeconds, SettingsAction::ToggleNotchSeconds, m_hitCount, acR, acG, acB);
+            DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Дата рядом с часами", L"Компактно «30 дек»", m_state.notchShowDate, SettingsAction::ToggleNotchDate, m_hitCount, acR, acG, acB);
+            cy += static_cast<int>(51 * s);
+            DrawToggleCard(m_cvHdc, px, cy, halfW, L"Мини-индикатор CPU%", L"Нагрузка процессора в баре", m_state.notchShowSysMini, SettingsAction::ToggleNotchSysMini, m_hitCount, acR, acG, acB);
+            DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Погода ° на чёлке", L"Температура рядом с часами", m_state.notchShowWeatherMini, SettingsAction::ToggleNotchWeatherMini, m_hitCount, acR, acG, acB);
+            cy += static_cast<int>(51 * s);
+            DrawToggleCard(m_cvHdc, px, cy, halfW, L"Прогресс трека снизу", L"Тонкая полоска под песней", m_state.notchShowMusicBar, SettingsAction::ToggleNotchMusicBar, m_hitCount, acR, acG, acB);
+            DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Точка CapsLock", L"Янтарный индикатор при CAPS", m_state.notchShowCapsDot, SettingsAction::ToggleNotchCapsDot, m_hitCount, acR, acG, acB);
+            cy += static_cast<int>(51 * s);
+            DrawToggleCard(m_cvHdc, px, cy, halfW, L"Индикатор зарядки", L"Зелёный пульс при питании", m_state.notchChargeGlow, SettingsAction::ToggleNotchChargeGlow, m_hitCount, acR, acG, acB);
+            DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Раскрывать наведением", L"Открывать через 0.26 с", m_state.hoverExpandEnabled, SettingsAction::ToggleHoverExpand, m_hitCount, acR, acG, acB);
+            cy += static_cast<int>(51 * s);
+            DrawToggleCard(m_cvHdc, px, cy, halfW, L"Батарея в баре", L"Зелёный значок справа", m_state.notchShowBattery, SettingsAction::ToggleNotchBattery, m_hitCount, acR, acG, acB);
+            DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Пипетка в баре", L"Быстрый захват цвета", m_state.notchShowColorBtn, SettingsAction::ToggleNotchColor, m_hitCount, acR, acG, acB);
+            cy += static_cast<int>(51 * s);
+            DrawToggleCard(m_cvHdc, px, cy, halfW, L"Булавка «Поверх окон»", L"Кнопка закрепления справа", m_state.notchShowPinBtn, SettingsAction::ToggleNotchPin, m_hitCount, acR, acG, acB);
+            DrawToggleCard(m_cvHdc, px + halfW + gap, cy, halfW, L"Шестерёнка настроек", L"Кнопка настроек в баре", m_state.notchShowGearBtn, SettingsAction::ToggleNotchGear, m_hitCount, acR, acG, acB);
+            cy += static_cast<int>(51 * s);
+            DrawToggleCard(m_cvHdc, px, cy, halfW, L"Значок «Не беспокоить»", L"Луна рядом с часами при DND", m_state.notchShowDndBadge, SettingsAction::ToggleNotchDndBadge, m_hitCount, acR, acG, acB);
+            DrawControlPill(m_cvHdc, px + halfW + gap, cy + static_cast<int>(6 * s), px + cw, cy + static_cast<int>(44 * s),
+                            L"Скрыть / показать иконки стола", false, m_hoverIdx == m_hitCount, 10.0f * s, acR, acG, acB);
+            AddHit(px + halfW + gap, cy + static_cast<int>(6 * s), px + cw, cy + static_cast<int>(44 * s), SettingsAction::ToggleDesktopIcons);
+        }
+    } else if (m_tab == 3) {
         // === ПЕРСОНАЖИ: SPOTLIGHT + 5x5 HD CHIBI AVATAR GALLERY (Total Black) ===
         int spotH = static_cast<int>(74 * s);
         uint8_t hR, hG, hB; GetChibiCategoryColor(static_cast<int>(m_state.chibi), hR, hG, hB);
@@ -996,13 +1174,26 @@ void SettingsWindow::Paint(HDC hdc) {
                         px + cw - static_cast<int>(12 * s), cy + static_cast<int>(53 * s), L"Случайный", false, m_hoverIdx == m_hitCount, 9.0f * s, hR, hG, hB);
         AddHit(px + cw - static_cast<int>(120 * s), cy + static_cast<int>(21 * s),
                px + cw - static_cast<int>(12 * s), cy + static_cast<int>(53 * s), SettingsAction::RandomChibi);
-        cy += spotH + static_cast<int>(12 * s);
+        cy += spotH + static_cast<int>(8 * s);
 
-        int cols = 5, cg = static_cast<int>(7 * s);
+        // Segmented toggle: [Герои (25)] | [Питомцы (16)]
+        DrawControlPill(m_cvHdc, px, cy, px + halfW, cy + static_cast<int>(26 * s), L"Герои (25)",
+                        m_state.companionTabMode == 0, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+        AddHit(px, cy, px + halfW, cy + static_cast<int>(26 * s), SettingsAction::SetCompanionTab, 0);
+        DrawControlPill(m_cvHdc, px + halfW + gap, cy, px + cw, cy + static_cast<int>(26 * s), L"Питомцы (16)",
+                        m_state.companionTabMode == 1, m_hoverIdx == m_hitCount, 8.0f * s, acR, acG, acB);
+        AddHit(px + halfW + gap, cy, px + cw, cy + static_cast<int>(26 * s), SettingsAction::SetCompanionTab, 1);
+        cy += static_cast<int>(34 * s);
+
+        bool showPets = (m_state.companionTabMode == 1);
+        int startIdx = showPets ? kHeroCount : 0;
+        int totalCnt = showPets ? kPetCount : kHeroCount;
+        int cols = showPets ? 4 : 5, cg = static_cast<int>(6 * s);
         int bW = (cw - cg * (cols - 1)) / cols;
-        int bH = static_cast<int>(64 * s);
-        for (int ci = 0; ci < kChibiCount; ++ci) {
-            int r = ci / cols, c = ci % cols;
+        int bH = showPets ? static_cast<int>(68 * s) : static_cast<int>(56 * s);
+        for (int li = 0; li < totalCnt; ++li) {
+            int ci = startIdx + li;
+            int r = li / cols, c = li % cols;
             int x0 = px + c * (bW + cg), y0 = cy + r * (bH + cg);
             auto ct = static_cast<ChibiType>(ci);
             bool act = (m_state.chibi == ct);
@@ -1013,13 +1204,13 @@ void SettingsWindow::Paint(HDC hdc) {
                       act ? PackARGB(255, 22, 22, 26) : PackARGB(255, 14, 14, 17),
                       act ? PackARGB(255, 232, 234, 240) : (hov ? PackARGB(255, 72, 72, 82) : PackARGB(255, 36, 36, 41)),
                       act ? PackARGB(255, 200, 202, 210) : PackARGB(255, 30, 30, 34), act ? 1.4f * s : 1.0f * s);
-            DrawChibiSprite(ct, static_cast<float>(x0 + bW * 0.5f), static_cast<float>(y0 + 24 * s), 40.0f * s, 255);
+            DrawChibiSprite(ct, static_cast<float>(x0 + bW * 0.5f), static_cast<float>(y0 + (showPets ? 26 : 21) * s), (showPets ? 44.0f : 36.0f) * s, 255);
             DrawTextFit(m_cvHdc, m_fSmall, ChibiEngine::GetChibiDisplayName(ct),
-                        x0 + 3, y0 + static_cast<int>(45 * s), x0 + bW - 3, y0 + bH - 2,
+                        x0 + 3, y0 + static_cast<int>((showPets ? 48 : 39) * s), x0 + bW - 3, y0 + bH - 2,
                         act ? RGB(245, 245, 247) : RGB(154, 154, 162), DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             AddHit(x0, y0, x0 + bW, y0 + bH, SettingsAction::SetChibi, ci);
         }
-        cy += ((kChibiCount + cols - 1) / cols) * (bH + cg) + static_cast<int>(10 * s);
+        cy += ((totalCnt + cols - 1) / cols) * (bH + cg) + static_cast<int>(8 * s);
 
         int ah = static_cast<int>(36 * s);
         int t3W = (cw - gap * 2) / 3;
@@ -1029,7 +1220,7 @@ void SettingsWindow::Paint(HDC hdc) {
         AddHit(px + t3W + gap, cy, px + t3W * 2 + gap, cy + ah, SettingsAction::ToggleCursorHug);
         DrawControlPill(m_cvHdc, px + (t3W + gap) * 2, cy, px + cw, cy + ah, L"Дуэт с напарником", false, m_hoverIdx == m_hitCount, 10.0f * s, acR, acG, acB);
         AddHit(px + (t3W + gap) * 2, cy, px + cw, cy + ah, SettingsAction::TriggerGuest);
-    } else if (m_tab == 3) {
+    } else if (m_tab == 4) {
         // === Т9 И СЛОВАРЬ ===
         DrawToggleCard(m_cvHdc, px, cy, cw,
                        L"Т9 везде (автоисправление + автопунктуация)",
@@ -1115,8 +1306,16 @@ void SettingsWindow::Paint(HDC hdc) {
         AddHit(px + tW + gap, cy, px + tW * 2 + gap, cy + bh, SettingsAction::ImportData);
         DrawControlPill(m_cvHdc, px + (tW + gap) * 2, cy, px + cw, cy + bh, L"Проверить обновление", true, m_hoverIdx == m_hitCount, 10.0f * s, acR, acG, acB);
         AddHit(px + (tW + gap) * 2, cy, px + cw, cy + bh, SettingsAction::CheckUpdates);
+        cy += bh + static_cast<int>(12 * s);
+        int qh2 = static_cast<int>(34 * s);
+        DrawControlPill(m_cvHdc, px, cy, px + tW, cy + qh2, L"Очистить корзину", false, m_hoverIdx == m_hitCount, 9.0f * s, acR, acG, acB);
+        AddHit(px, cy, px + tW, cy + qh2, SettingsAction::EmptyTrash);
+        DrawControlPill(m_cvHdc, px + tW + gap, cy, px + tW * 2 + gap, cy + qh2, L"Иконки стола", false, m_hoverIdx == m_hitCount, 9.0f * s, acR, acG, acB);
+        AddHit(px + tW + gap, cy, px + tW * 2 + gap, cy + qh2, SettingsAction::ToggleDesktopIcons);
+        DrawControlPill(m_cvHdc, px + (tW + gap) * 2, cy, px + cw, cy + qh2, L"Заблокировать ПК", false, m_hoverIdx == m_hitCount, 9.0f * s, 214, 88, 106, true);
+        AddHit(px + (tW + gap) * 2, cy, px + cw, cy + qh2, SettingsAction::LockPc);
         if (m_updateStatus[0]) {
-            DrawTextFit(m_cvHdc, m_fSmall, m_updateStatus, px, cy + bh + static_cast<int>(10 * s), px + cw, cy + bh + static_cast<int>(30 * s), RGB(acR, acG, acB), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextFit(m_cvHdc, m_fSmall, m_updateStatus, px, cy + qh2 + static_cast<int>(10 * s), px + cw, cy + qh2 + static_cast<int>(30 * s), RGB(acR, acG, acB), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         }
     }
 
@@ -1182,21 +1381,78 @@ LRESULT SettingsWindow::HandleMsg(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
     case WM_LBUTTONUP: {
         POINT pt = { static_cast<int>(static_cast<short>(LOWORD(lParam))),
                      static_cast<int>(static_cast<short>(HIWORD(lParam))) };
+        bool hitSearch = false;
         for (int i = 0; i < m_hitCount; ++i) {
             if (PtInRect(&m_hits[i].rc, pt)) {
                 const HitItem hi = m_hits[i];
-                if (hi.tabSwitch >= 0) {
+                if (hi.act == SettingsAction::None && hi.val == 999) {
+                    m_searchFocused = true;
+                    hitSearch = true;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                } else if (hi.tabSwitch >= 0) {
+                    m_searchFocused = false;
                     m_tab = hi.tabSwitch;
                     m_hoverIdx = -1;
                     InvalidateRect(hwnd, nullptr, FALSE);
+                } else if (hi.act == SettingsAction::SetNotchSubTab) {
+                    m_searchFocused = false;
+                    m_notchSubTab = ClampInt(hi.val, 0, 2);
+                    m_hoverIdx = -1;
+                    InvalidateRect(hwnd, nullptr, FALSE);
                 } else if (m_cb && hi.act != SettingsAction::None) {
+                    m_searchFocused = false;
                     m_cb(m_cbCtx, hi.act, hi.val);
                 }
                 return 0;
             }
         }
+        if (m_searchFocused && !hitSearch) {
+            m_searchFocused = false;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
         return 0;
     }
+
+    case WM_CHAR:
+        if (m_searchFocused) {
+            wchar_t ch = static_cast<wchar_t>(wParam);
+            int len = lstrlenW(m_search);
+            if (ch == L'\b') {
+                if (len > 0) m_search[len - 1] = 0;
+            } else if (ch >= 32 && len < 34) {
+                m_search[len] = ch;
+                m_search[len + 1] = 0;
+            }
+            // Instant smart jump to matching tab!
+            wchar_t low[40] = {};
+            lstrcpynW(low, m_search, 40);
+            CharLowerBuffW(low, lstrlenW(low));
+            auto has = [&](const wchar_t* kw) { return wcsstr(low, kw) != nullptr; };
+            if (low[0]) {
+                if (has(L"чёлк") || has(L"челк") || has(L"обвод") || has(L"notch") || has(L"рамк") || has(L"ушк") || has(L"секунд") || has(L"дат")) {
+                    m_tab = 2;
+                    if (has(L"форм") || has(L"выс") || has(L"шир") || has(L"ушк") || has(L"колес")) m_notchSubTab = 1;
+                    else if (has(L"секунд") || has(L"дат") || has(L"cpu") || has(L"погод") || has(L"капс") || has(L"батар")) m_notchSubTab = 2;
+                    else m_notchSubTab = 0;
+                } else if (has(L"питом") || has(L"кот") || has(L"сиб") || has(L"геро") || has(L"панд") || has(L"перс") || has(L"обним")) {
+                    m_tab = 3;
+                    if (has(L"питом") || has(L"кот") || has(L"сиб") || has(L"панд")) {
+                        if (m_cb) m_cb(m_cbCtx, SettingsAction::SetCompanionTab, 1);
+                    }
+                } else if (has(L"т9") || has(L"t9") || has(L"слов")) {
+                    m_tab = 4;
+                } else if (has(L"снег") || has(L"сезон") || has(L"зим") || has(L"фигур") || has(L"убор") || has(L"fps")) {
+                    m_tab = 0;
+                } else if (has(L"остров") || has(L"мат") || has(L"стил") || has(L"эквал") || has(L"тема")) {
+                    m_tab = 1;
+                } else if (has(L"корзин") || has(L"бэкап") || has(L"обнов") || has(L"проф") || has(L"блок")) {
+                    m_tab = 5;
+                }
+            }
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        break;
 
     case WM_SYSCOMMAND:
         if ((wParam & 0xFFF0) == SC_MINIMIZE) {
@@ -1213,7 +1469,17 @@ LRESULT SettingsWindow::HandleMsg(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         break;
 
     case WM_KEYDOWN:
-        if (wParam == VK_ESCAPE) DestroyWindow(hwnd);
+        if (wParam == VK_ESCAPE) {
+            if (m_searchFocused && m_search[0]) {
+                m_search[0] = 0;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            } else if (m_searchFocused) {
+                m_searchFocused = false;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            } else {
+                DestroyWindow(hwnd);
+            }
+        }
         return 0;
 
     case WM_DESTROY:

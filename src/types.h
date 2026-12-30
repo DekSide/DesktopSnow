@@ -59,9 +59,28 @@ enum class ChibiType : int {
     AntiMage   = 21,
     Juggernaut = 22,
     ShadowFiend = 23,
-    CrystalMaiden = 24
+    CrystalMaiden = 24,
+    // Desktop Pets (25..40)
+    PetShiba     = 25,
+    PetGingerCat = 26,
+    PetCorgi     = 27,
+    PetBlackCat  = 28,
+    PetRedPanda  = 29,
+    PetCapybara  = 30,
+    PetAxolotl   = 31,
+    PetHedgehog  = 32,
+    PetPenguin   = 33,
+    PetOwl       = 34,
+    PetBunny     = 35,
+    PetHamster   = 36,
+    PetDragon    = 37,
+    PetFox       = 38,
+    PetFrog      = 39,
+    PetPanda     = 40
 };
-constexpr int kChibiCount = 25;
+constexpr int kHeroCount  = 25;
+constexpr int kPetCount   = 16;
+constexpr int kChibiCount = 41;
 
 enum class ChibiEmotion : int {
     Calm = 0,
@@ -112,9 +131,15 @@ enum class IslandTheme : int {
     WinterSnowFrame = 8,
     SpringBonsai    = 9,
     SummerSunflower = 10,
-    AutumnPumpkin   = 11
+    AutumnPumpkin   = 11,
+    // Solid Flat Matte (Non-Glass, Non-Blur) Island Styles
+    MatteCharcoal   = 12,
+    MatteSlate      = 13,
+    MatteNavy       = 14,
+    MatteForest     = 15,
+    MatteBurgundy   = 16
 };
-constexpr int kThemeCount = 12;
+constexpr int kThemeCount = 17;
 
 enum class AppProfile : int {
     Custom = 0,
@@ -166,6 +191,30 @@ struct AppSettings {
     bool nightTintEnabled      = false;
     bool cursorHugEnabled      = true;
     bool notchMode             = false;
+    int notchStyle             = 0;     // 0..9 Body styles (Black, Obsidian, Carbon, Winter, Spring, Summer, Autumn, Synthwave, Navy, Volcanic)
+    int notchRimStyle          = 0;     // 0..9 Outline styles (None, Graphite, Chrome, Aurora, Neon, Audio, Season, Gold, Crimson, Lime)
+    int notchSize              = 1;     // 0=Slim, 1=Standard, 2=Tall
+    int notchWidthPreset       = 1;     // 0=Compact, 1=Standard, 2=Wide
+    int notchEarStyle          = 1;     // 0=Soft, 1=Classic, 2=Sharp, 3=Flat
+    int notchCornerStyle       = 1;     // 0=Pill, 1=Rounded, 2=Crisp
+    bool notchAudioGlow        = true;
+    bool notchShowSeconds      = false;
+    bool notchShowDate         = false;
+    bool notchShowSysMini      = false;
+    bool notchShowWeatherMini  = false;
+    bool notchShowMusicBar     = true;
+    bool notchShowCapsDot      = true;
+    bool notchChargeGlow       = true;
+    int autoCollapseSec        = 0;     // 0=Off, 10, 20, 30
+    int scrollAction           = 0;     // 0=Default, 1=Volume, 2=Companions
+    int companionTabMode       = 0;     // 0=Heroes(25), 1=Pets(16)
+    bool notchShowBattery      = true;
+    bool notchShowColorBtn     = true;
+    bool notchShowPinBtn       = true;
+    bool notchShowGearBtn      = true;
+    bool notchShowDndBadge     = true;
+    bool hoverExpandEnabled    = false;
+    bool useClassicFigurines   = false;
     float usdRubRate           = 0.0f;
     float usdRubPrevRate       = 0.0f;
     int usdRubLastDay          = 0;

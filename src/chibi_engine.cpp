@@ -79,7 +79,8 @@ const uint32_t* EnsureChibiSprite(int idx) {
     if (slot.tried) return slot.ok ? slot.premul : nullptr;
     slot.tried = true;
     uint32_t* buf = new uint32_t[kSpriteSize * kSpriteSize];
-    if (DecodeResourcePng(kSpriteResBase + idx, buf, kSpriteSize, kSpriteSize)) {
+    int resId = (idx < kHeroCount) ? (kSpriteResBase + idx) : (250 + (idx - kHeroCount));
+    if (DecodeResourcePng(resId, buf, kSpriteSize, kSpriteSize)) {
         slot.premul = buf;
         slot.ok = true;
         return buf;
@@ -242,7 +243,23 @@ const wchar_t* ChibiEngine::GetChibiDisplayName(ChibiType type) {
     case ChibiType::Juggernaut: return L"\u0414\u0436\u0430\u0433\u0433\u0435\u0440 (Dota)";
     case ChibiType::ShadowFiend: return L"\u0421\u0424 (Dota)";
     case ChibiType::CrystalMaiden: return L"\u0426\u041c (Dota)";
-    default:                    return L"\u0427\u0438\u0431\u0438";
+    case ChibiType::PetShiba:      return L"\u0421\u0438\u0431\u0430-\u0438\u043d\u0443";
+    case ChibiType::PetGingerCat:  return L"\u0420\u044b\u0436\u0438\u0439 \u043a\u043e\u0442";
+    case ChibiType::PetCorgi:      return L"\u041a\u043e\u0440\u0433\u0438";
+    case ChibiType::PetBlackCat:   return L"\u0427\u0451\u0440\u043d\u044b\u0439 \u043a\u043e\u0442";
+    case ChibiType::PetRedPanda:   return L"\u041a\u0440\u0430\u0441\u043d\u0430\u044f \u043f\u0430\u043d\u0434\u0430";
+    case ChibiType::PetCapybara:   return L"\u041a\u0430\u043f\u0438\u0431\u0430\u0440\u0430";
+    case ChibiType::PetAxolotl:    return L"\u0410\u043a\u0441\u043e\u043b\u043e\u0442\u043b\u044c";
+    case ChibiType::PetHedgehog:   return L"\u0415\u0436\u043e\u043d\u043e\u043a";
+    case ChibiType::PetPenguin:    return L"\u041f\u0438\u043d\u0433\u0432\u0438\u043d\u0451\u043d\u043e\u043a";
+    case ChibiType::PetOwl:        return L"\u0421\u043e\u0432\u0451\u043d\u043e\u043a";
+    case ChibiType::PetBunny:      return L"\u041a\u0440\u043e\u043b\u0438\u043a";
+    case ChibiType::PetHamster:    return L"\u0425\u043e\u043c\u044f\u0447\u043e\u043a";
+    case ChibiType::PetDragon:     return L"\u0414\u0440\u0430\u043a\u043e\u043d\u0447\u0438\u043a";
+    case ChibiType::PetFox:        return L"\u041b\u0438\u0441\u0451\u043d\u043e\u043a";
+    case ChibiType::PetFrog:       return L"\u0424\u0440\u043e\u0433\u0433\u0438";
+    case ChibiType::PetPanda:      return L"\u041f\u0430\u043d\u0434\u0430";
+    default:                       return L"\u041a\u043e\u043c\u043f\u0430\u043d\u044c\u043e\u043d";
     }
 }
 
@@ -266,7 +283,10 @@ ReturnAnimKind GetReturnAnimFor(ChibiType type) {
     case ChibiType::Gemini:     return ReturnAnimKind::CrescentGlide;
     case ChibiType::Batman:
     case ChibiType::Pudge:      return ReturnAnimKind::GrappleZip;
-    case ChibiType::Invoker:    return ReturnAnimKind::JetFlight;
+    case ChibiType::Invoker:
+    case ChibiType::PetDragon:  return ReturnAnimKind::JetFlight;
+    case ChibiType::PetOwl:     return ReturnAnimKind::WindUpdraft;
+    case ChibiType::PetBlackCat: return ReturnAnimKind::ShadowPortal;
     default:                    return ReturnAnimKind::ArcLeap;
     }
 }
@@ -299,7 +319,23 @@ ChibiType ChibiEngine::GetGuestPartner(ChibiType host, int altSeed) {
     case ChibiType::Juggernaut: return alt ? ChibiType::CrystalMaiden : ChibiType::AntiMage;
     case ChibiType::ShadowFiend: return alt ? ChibiType::Invoker : ChibiType::Pudge;
     case ChibiType::CrystalMaiden: return alt ? ChibiType::Juggernaut : ChibiType::Pudge;
-    default:                    return ChibiType::Deadpool;
+    case ChibiType::PetShiba:      return alt ? ChibiType::PetCorgi : ChibiType::PetFox;
+    case ChibiType::PetGingerCat:  return alt ? ChibiType::PetBlackCat : ChibiType::PetHamster;
+    case ChibiType::PetCorgi:      return alt ? ChibiType::PetShiba : ChibiType::PetBunny;
+    case ChibiType::PetBlackCat:   return alt ? ChibiType::PetOwl : ChibiType::PetGingerCat;
+    case ChibiType::PetRedPanda:   return alt ? ChibiType::PetPanda : ChibiType::PetFox;
+    case ChibiType::PetCapybara:   return alt ? ChibiType::PetFrog : ChibiType::PetPenguin;
+    case ChibiType::PetAxolotl:    return alt ? ChibiType::PetFrog : ChibiType::PetDragon;
+    case ChibiType::PetHedgehog:   return alt ? ChibiType::PetHamster : ChibiType::PetBunny;
+    case ChibiType::PetPenguin:    return alt ? ChibiType::PetOwl : ChibiType::PetCapybara;
+    case ChibiType::PetOwl:        return alt ? ChibiType::PetBlackCat : ChibiType::PetDragon;
+    case ChibiType::PetBunny:      return alt ? ChibiType::PetHamster : ChibiType::PetCorgi;
+    case ChibiType::PetHamster:    return alt ? ChibiType::PetBunny : ChibiType::PetHedgehog;
+    case ChibiType::PetDragon:     return alt ? ChibiType::PetAxolotl : ChibiType::PetOwl;
+    case ChibiType::PetFox:        return alt ? ChibiType::PetRedPanda : ChibiType::PetShiba;
+    case ChibiType::PetFrog:       return alt ? ChibiType::PetCapybara : ChibiType::PetAxolotl;
+    case ChibiType::PetPanda:      return alt ? ChibiType::PetRedPanda : ChibiType::PetCapybara;
+    default:                       return ChibiType::Deadpool;
     }
 }
 

@@ -4,6 +4,7 @@
 #include <commdlg.h>
 #include <shlobj.h>
 #include <tlhelp32.h>
+#include <wincodec.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -47,15 +48,16 @@ void FriendlyAppNameFromKey(const wchar_t* keyName, wchar_t* out, int cap) {
     if (und && last == nullptr) *und = 0;
 }
 
-bool CheckConsentStoreActive(const wchar_t* capName, wchar_t* outApp, int cap) {
+bool CheckConsentStoreActive(const wchar_t* capName, wchar_t* outApp, int cap, int* outCount = nullptr) {
+    if (outCount) *outCount = 0;
     wchar_t base[160] = {};
     swprintf_s(base, L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\%s", capName);
-    auto scanKey = [&](const wchar_t* path) -> bool {
+    int foundCount = 0;
+    auto scanKey = [&](const wchar_t* path) {
         HKEY hk = nullptr;
-        if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ, &hk) != ERROR_SUCCESS) return false;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ, &hk) != ERROR_SUCCESS) return;
         wchar_t sub[256] = {};
         DWORD idx = 0, subLen = 256;
-        bool active = false;
         while (RegEnumKeyExW(hk, idx++, sub, &subLen, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS) {
             if (_wcsicmp(sub, L"NonPackaged") != 0) {
                 HKEY hSub = nullptr;
@@ -66,37 +68,59 @@ bool CheckConsentStoreActive(const wchar_t* capName, wchar_t* outApp, int cap) {
                     sz = sizeof(ULONGLONG);
                     RegQueryValueExW(hSub, L"LastUsedTimeStop", nullptr, nullptr, reinterpret_cast<BYTE*>(&tStop), &sz);
                     RegCloseKey(hSub);
-                    if (tStart > 0 && tStop == 0) {
-                        FriendlyAppNameFromKey(sub, outApp, cap);
-                        active = true;
-                        break;
+                    // Windows sets LastUsedTimeStart > LastUsedTimeStop when actively streaming (or tStop == 0 first time)!
+                    if (tStart > 0 && (tStop == 0 || tStart > tStop)) {
+                        if (foundCount == 0) FriendlyAppNameFromKey(sub, outApp, cap);
+                        ++foundCount;
                     }
                 }
             }
             subLen = 256;
         }
         RegCloseKey(hk);
-        return active;
     };
-    if (scanKey(base)) return true;
+    scanKey(base);
     wchar_t np[200] = {};
     swprintf_s(np, L"%s\\NonPackaged", base);
-    return scanKey(np);
+    scanKey(np);
+    if (outCount) *outCount = foundCount;
+    return foundCount > 0;
 }
 
-void SendDiscordChord(bool deafen) {
-    INPUT in[6] = {};
-    WORD vkMain = deafen ? 'D' : 'M';
-    in[0].type = INPUT_KEYBOARD; in[0].ki.wVk = VK_CONTROL;
-    in[1].type = INPUT_KEYBOARD; in[1].ki.wVk = VK_SHIFT;
-    in[2].type = INPUT_KEYBOARD; in[2].ki.wVk = vkMain;
-    in[3].type = INPUT_KEYBOARD; in[3].ki.wVk = vkMain;     in[3].ki.dwFlags = KEYEVENTF_KEYUP;
-    in[4].type = INPUT_KEYBOARD; in[4].ki.wVk = VK_SHIFT;   in[4].ki.dwFlags = KEYEVENTF_KEYUP;
-    in[5].type = INPUT_KEYBOARD; in[5].ki.wVk = VK_CONTROL; in[5].ki.dwFlags = KEYEVENTF_KEYUP;
-    SendInput(6, in, sizeof(INPUT));
+bool FindShareXExe(wchar_t outPath[MAX_PATH]) {
+    const wchar_t* cands[2] = {
+        L"C:\\Program Files\\ShareX\\ShareX.exe",
+        L"C:\\Program Files (x86)\\ShareX\\ShareX.exe"
+    };
+    for (int i = 0; i < 2; ++i) {
+        if (GetFileAttributesW(cands[i]) != INVALID_FILE_ATTRIBUTES) {
+            lstrcpynW(outPath, cands[i], MAX_PATH);
+            return true;
+        }
+    }
+    return false;
 }
 
-bool CaptureFullScreenBmp(wchar_t* outFile, int cap) {
+void UrlEncodeUtf8(const wchar_t* in, wchar_t* out, int cap) {
+    char utf8[384] = {};
+    int n = WideCharToMultiByte(CP_UTF8, 0, in, -1, utf8, sizeof(utf8) - 1, nullptr, nullptr);
+    int o = 0;
+    static const wchar_t kHex[] = L"0123456789ABCDEF";
+    for (int i = 0; i < n - 1 && o + 4 < cap; ++i) {
+        unsigned char c = static_cast<unsigned char>(utf8[i]);
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            out[o++] = static_cast<wchar_t>(c);
+        } else {
+            out[o++] = L'%';
+            out[o++] = kHex[(c >> 4) & 0xF];
+            out[o++] = kHex[c & 0xF];
+        }
+    }
+    out[o] = 0;
+}
+
+bool CaptureFullScreenPngAndClipboard(HWND hwnd, wchar_t* outFile, int cap) {
     int x = GetSystemMetrics(SM_XVIRTUALSCREEN);
     int y = GetSystemMetrics(SM_YVIRTUALSCREEN);
     int w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
@@ -107,44 +131,84 @@ bool CaptureFullScreenBmp(wchar_t* outFile, int cap) {
     HBITMAP hbm = CreateCompatibleBitmap(hdcScr, w, h);
     HBITMAP old = static_cast<HBITMAP>(SelectObject(hdcMem, hbm));
     BitBlt(hdcMem, 0, 0, w, h, hdcScr, x, y, SRCCOPY);
+
+    // 1) Copy directly to clipboard (CF_DIB) so Ctrl+V works IMMEDIATELY!
+    bool okClip = false;
     BITMAPINFOHEADER bi = {};
     bi.biSize = sizeof(bi); bi.biWidth = w; bi.biHeight = h; bi.biPlanes = 1; bi.biBitCount = 24; bi.biCompression = BI_RGB;
     DWORD stride = ((w * 3 + 3) & ~3u);
     DWORD imgSz = stride * h;
-    BYTE* pixels = static_cast<BYTE*>(HeapAlloc(GetProcessHeap(), 0, imgSz));
-    bool ok = false;
-    if (pixels && GetDIBits(hdcMem, hbm, 0, h, pixels, reinterpret_cast<BITMAPINFO*>(&bi), DIB_RGB_COLORS)) {
-        wchar_t picDir[MAX_PATH] = {};
-        if (SHGetFolderPathW(nullptr, CSIDL_MYPICTURES, nullptr, 0, picDir) == S_OK) {
-            SYSTEMTIME st = {}; GetLocalTime(&st);
-            swprintf_s(outFile, static_cast<size_t>(cap), L"%s\\DesktopSnow_%04d%02d%02d_%02d%02d%02d.bmp",
-                       picDir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-            HANDLE hf = CreateFileW(outFile, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-            if (hf != INVALID_HANDLE_VALUE) {
-                BITMAPFILEHEADER bfh = {};
-                bfh.bfType = 0x4D42; bfh.bfOffBits = sizeof(bfh) + sizeof(bi); bfh.bfSize = bfh.bfOffBits + imgSz;
-                DWORD wr = 0;
-                WriteFile(hf, &bfh, sizeof(bfh), &wr, nullptr);
-                WriteFile(hf, &bi, sizeof(bi), &wr, nullptr);
-                WriteFile(hf, pixels, imgSz, &wr, nullptr);
-                CloseHandle(hf);
-                ok = true;
-            }
+    HGLOBAL hDib = GlobalAlloc(GMEM_MOVEABLE, sizeof(bi) + imgSz);
+    if (hDib) {
+        BYTE* pDib = static_cast<BYTE*>(GlobalLock(hDib));
+        if (pDib) {
+            memcpy(pDib, &bi, sizeof(bi));
+            if (GetDIBits(hdcMem, hbm, 0, h, pDib + sizeof(bi), reinterpret_cast<BITMAPINFO*>(&bi), DIB_RGB_COLORS)) {
+                GlobalUnlock(hDib);
+                if (OpenClipboard(hwnd)) {
+                    EmptyClipboard();
+                    if (SetClipboardData(CF_DIB, hDib)) { okClip = true; hDib = nullptr; }
+                    CloseClipboard();
+                }
+            } else GlobalUnlock(hDib);
         }
+        if (hDib) GlobalFree(hDib);
     }
-    if (pixels) HeapFree(GetProcessHeap(), 0, pixels);
+
+    // 2) Save compact PNG to Pictures\Screenshots via WIC
+    bool okFile = false;
+    wchar_t picDir[MAX_PATH] = {};
+    if (SHGetFolderPathW(nullptr, CSIDL_MYPICTURES, nullptr, 0, picDir) == S_OK) {
+        wchar_t shotDir[MAX_PATH] = {};
+        swprintf_s(shotDir, L"%s\\Screenshots", picDir);
+        CreateDirectoryW(shotDir, nullptr);
+        SYSTEMTIME st = {}; GetLocalTime(&st);
+        swprintf_s(outFile, static_cast<size_t>(cap), L"%s\\DesktopSnow_%04d%02d%02d_%02d%02d%02d.png",
+                   shotDir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        HRESULT hrCo = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        IWICImagingFactory* pFac = nullptr;
+        IWICBitmap* pWb = nullptr;
+        IWICStream* pStm = nullptr;
+        IWICBitmapEncoder* pEnc = nullptr;
+        IWICBitmapFrameEncode* pFrm = nullptr;
+        do {
+            if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pFac)))) break;
+            if (FAILED(pFac->CreateBitmapFromHBITMAP(hbm, nullptr, WICBitmapIgnoreAlpha, &pWb))) break;
+            if (FAILED(pFac->CreateStream(&pStm))) break;
+            if (FAILED(pStm->InitializeFromFilename(outFile, GENERIC_WRITE))) break;
+            if (FAILED(pFac->CreateEncoder(GUID_ContainerFormatPng, nullptr, &pEnc))) break;
+            if (FAILED(pEnc->Initialize(pStm, WICBitmapEncoderNoCache))) break;
+            if (FAILED(pEnc->CreateNewFrame(&pFrm, nullptr))) break;
+            if (FAILED(pFrm->Initialize(nullptr))) break;
+            if (FAILED(pFrm->SetSize(static_cast<UINT>(w), static_cast<UINT>(h)))) break;
+            WICPixelFormatGUID pf = GUID_WICPixelFormat24bppBGR;
+            pFrm->SetPixelFormat(&pf);
+            if (FAILED(pFrm->WriteSource(pWb, nullptr))) break;
+            if (FAILED(pFrm->Commit())) break;
+            if (FAILED(pEnc->Commit())) break;
+            okFile = true;
+        } while (false);
+        if (pFrm) pFrm->Release();
+        if (pEnc) pEnc->Release();
+        if (pStm) pStm->Release();
+        if (pWb) pWb->Release();
+        if (pFac) pFac->Release();
+        if (SUCCEEDED(hrCo)) CoUninitialize();
+    }
+
     SelectObject(hdcMem, old); DeleteObject(hbm); DeleteDC(hdcMem); ReleaseDC(nullptr, hdcScr);
-    return ok;
+    return okClip || okFile;
 }
 
-bool StripClipboardToPlainText(HWND hwnd) {
-    if (!OpenClipboard(hwnd)) return false;
+int StripClipboardToPlainText(HWND hwnd) {
+    if (!OpenClipboard(hwnd)) return -1;
     HANDLE hData = GetClipboardData(CF_UNICODETEXT);
-    bool ok = false;
+    int charLen = -1;
     if (hData) {
         const wchar_t* src = static_cast<const wchar_t*>(GlobalLock(hData));
         if (src) {
             size_t len = wcslen(src);
+            charLen = static_cast<int>(len);
             HGLOBAL hCopy = GlobalAlloc(GMEM_MOVEABLE, (len + 1) * sizeof(wchar_t));
             if (hCopy) {
                 wchar_t* dst = static_cast<wchar_t*>(GlobalLock(hCopy));
@@ -152,12 +216,11 @@ bool StripClipboardToPlainText(HWND hwnd) {
                 GlobalUnlock(hData);
                 EmptyClipboard();
                 SetClipboardData(CF_UNICODETEXT, hCopy);
-                ok = true;
-            } else GlobalUnlock(hData);
+            } else { GlobalUnlock(hData); charLen = -1; }
         }
     }
     CloseClipboard();
-    return ok;
+    return charLen;
 }
 
 bool CopyTextToClipboardW(HWND hwnd, const wchar_t* txt) {
@@ -937,13 +1000,79 @@ void DynamicIsland::SetNotchMode(bool enabled) {
     }
 }
 
+void DynamicIsland::SetNotchOptions(int style, int size, bool showBat, bool showColor, bool showPin, bool showGear, bool showDnd, bool hoverExpand) {
+    m_notchStyle = ClampInt(style, 0, 9);
+    m_notchSize = ClampInt(size, 0, 2);
+    m_notchShowBattery = showBat;
+    m_notchShowColorBtn = showColor;
+    m_notchShowPinBtn = showPin;
+    m_notchShowGearBtn = showGear;
+    m_notchShowDndBadge = showDnd;
+    m_hoverExpandEnabled = hoverExpand;
+    m_forceRedraw = true;
+}
+
+void DynamicIsland::SetNotchAdvanced(int rimStyle, int widthPreset, int earStyle, int cornerStyle,
+                                     bool audioGlow, bool showSeconds, bool showDate, bool showSysMini,
+                                     bool showWeatherMini, bool showMusicBar, bool showCapsDot, bool chargeGlow,
+                                     int autoCollapseSec, int scrollAction) {
+    m_notchRimStyle = ClampInt(rimStyle, 0, 9);
+    m_notchWidthPreset = ClampInt(widthPreset, 0, 2);
+    m_notchEarStyle = ClampInt(earStyle, 0, 3);
+    m_notchCornerStyle = ClampInt(cornerStyle, 0, 2);
+    m_notchAudioGlow = audioGlow;
+    m_notchShowSeconds = showSeconds;
+    m_notchShowDate = showDate;
+    m_notchShowSysMini = showSysMini;
+    m_notchShowWeatherMini = showWeatherMini;
+    m_notchShowMusicBar = showMusicBar;
+    m_notchShowCapsDot = showCapsDot;
+    m_notchChargeGlow = chargeGlow;
+    m_autoCollapseSec = ClampInt(autoCollapseSec, 0, 60);
+    m_scrollAction = ClampInt(scrollAction, 0, 2);
+    m_forceRedraw = true;
+}
+
+const wchar_t* DynamicIsland::GetNotchStyleName(int idx) {
+    switch (ClampInt(idx, 0, 9)) {
+    case 0: return L"\u0427\u0451\u0440\u043d\u044b\u0439";
+    case 1: return L"\u041e\u0431\u0441\u0438\u0434\u0438\u0430\u043d";
+    case 2: return L"\u041a\u0430\u0440\u0431\u043e\u043d";
+    case 3: return L"\u0417\u0438\u043c\u0430";
+    case 4: return L"\u0421\u0430\u043a\u0443\u0440\u0430";
+    case 5: return L"\u041b\u0435\u0442\u043e";
+    case 6: return L"\u041e\u0441\u0435\u043d\u044c";
+    case 7: return L"\u0421\u0438\u043d\u0442\u0432\u0435\u0439";
+    case 8: return L"\u041d\u0430\u0432\u0438";
+    default: return L"\u0412\u0443\u043b\u043a\u0430\u043d";
+    }
+}
+
+const wchar_t* DynamicIsland::GetNotchRimStyleName(int idx) {
+    switch (ClampInt(idx, 0, 9)) {
+    case 0: return L"\u0411\u0435\u0437 \u043e\u0431\u0432.";
+    case 1: return L"\u0413\u0440\u0430\u0444\u0438\u0442";
+    case 2: return L"\u0425\u0440\u043e\u043c";
+    case 3: return L"\u0410\u0432\u0440\u043e\u0440\u0430";
+    case 4: return L"\u041d\u0435\u043e\u043d";
+    case 5: return L"\u0410\u0443\u0434\u0438\u043e";
+    case 6: return L"\u0421\u0435\u0437\u043e\u043d";
+    case 7: return L"\u0417\u043e\u043b\u043e\u0442\u043e";
+    case 8: return L"\u041a\u0440\u0438\u043c\u0437\u043e\u043d";
+    default: return L"\u041b\u0430\u0439\u043c";
+    }
+}
+
 bool DynamicIsland::IsDndActive() const {
     return m_dndUntilMs > 0 && GetTickCount64() < m_dndUntilMs;
 }
 
 void DynamicIsland::SetDndMinutes(int mins) {
-    if (mins <= 0) m_dndUntilMs = 0;
-    else m_dndUntilMs = GetTickCount64() + static_cast<uint64_t>(mins) * 60000ULL;
+    if (mins <= 0) { m_dndUntilMs = 0; m_dndSelectedMin = 0; }
+    else {
+        m_dndUntilMs = GetTickCount64() + static_cast<uint64_t>(mins) * 60000ULL;
+        m_dndSelectedMin = mins;
+    }
     m_forceRedraw = true;
 }
 
@@ -984,6 +1113,11 @@ const wchar_t* DynamicIsland::GetThemeDisplayName(IslandTheme theme) {
     case IslandTheme::SpringBonsai:    return L"\u0421\u0430\u0434 \u0431\u043e\u043d\u0441\u0430\u0439";
     case IslandTheme::SummerSunflower: return L"\u041f\u043e\u0434\u0441\u043e\u043b\u043d\u0443\u0445\u0438";
     case IslandTheme::AutumnPumpkin:   return L"\u0422\u044b\u043a\u0432\u044b / \u041e\u0441\u0435\u043d\u044c";
+    case IslandTheme::MatteCharcoal:   return L"\u041c\u0430\u0442. \u0443\u0433\u043e\u043b\u044c";
+    case IslandTheme::MatteSlate:      return L"\u041c\u0430\u0442. \u0441\u043b\u0430\u043d\u0435\u0446";
+    case IslandTheme::MatteNavy:       return L"\u041c\u0430\u0442. \u0438\u043d\u0434\u0438\u0433\u043e";
+    case IslandTheme::MatteForest:     return L"\u041c\u0430\u0442. \u0445\u0432\u043e\u044f";
+    case IslandTheme::MatteBurgundy:   return L"\u041c\u0430\u0442. \u0431\u043e\u0440\u0434\u043e";
     default:                           return L"\u041a\u0430\u043f\u043b\u044f / \u0421\u0442\u0435\u043a\u043b\u043e";
     }
 }
@@ -1030,6 +1164,21 @@ void DynamicIsland::GetEffectiveThemeColors(uint8_t& baseR, uint8_t& baseG, uint
     case IslandTheme::AutumnPumpkin:
         baseR = 48; baseG = 22; baseB = 12; accR = 255; accG = 148; accB = 40;
         altR = 232; altG = 92; altB = 42; rimR = 255; rimG = 202; rimB = 104; break;
+    case IslandTheme::MatteCharcoal:
+        baseR = 20; baseG = 21; baseB = 25; accR = 218; accG = 222; accB = 232;
+        altR = 132; altG = 136; altB = 148; rimR = 54; rimG = 56; rimB = 64; break;
+    case IslandTheme::MatteSlate:
+        baseR = 32; baseG = 35; baseB = 42; accR = 186; accG = 198; accB = 218;
+        altR = 120; altG = 132; altB = 152; rimR = 72; rimG = 78; rimB = 92; break;
+    case IslandTheme::MatteNavy:
+        baseR = 14; baseG = 22; baseB = 40; accR = 112; accG = 172; accB = 255;
+        altR = 76; altG = 118; altB = 196; rimR = 48; rimG = 68; rimB = 108; break;
+    case IslandTheme::MatteForest:
+        baseR = 15; baseG = 30; baseB = 24; accR = 96; accG = 214; accB = 152;
+        altR = 64; altG = 148; altB = 108; rimR = 48; rimG = 86; rimB = 68; break;
+    case IslandTheme::MatteBurgundy:
+        baseR = 36; baseG = 16; baseB = 22; accR = 242; accG = 112; accB = 138;
+        altR = 168; altG = 68; altB = 92; rimR = 92; rimG = 48; rimB = 60; break;
     default: // LiquidGlass
         baseR = 16; baseG = 24; baseB = 40; accR = 92; accG = 228; accB = 255;
         altR = 172; altG = 128; altB = 255; rimR = 228; rimG = 244; rimB = 255; break;
@@ -1983,6 +2132,7 @@ bool DynamicIsland::IsAnimatingOrActive() const {
            fabsf(m_hoverT - (m_hovered ? 1.0f : 0.0f)) > 0.01f ||
            m_pullAmt > 0.01f || m_hovered || m_citySearchMode || m_lineTransT < 1.0f ||
            m_guestActive || m_timerFinishTimer > 0.0f || m_chibiBannerTimer > 0.0f ||
+           (m_notchMode && (m_notchRimStyle == 3 || m_notchRimStyle == 4 || m_notchRimStyle == 7)) ||
            (m_hasMedia && m_isPlaying && m_showLyricsOnPill) ||
            m_chibiEngine.IsIdlePerforming() || m_chibiEngine.IsReacting();
 }
@@ -2077,18 +2227,16 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
                                (m_activeTab == IslandTab::Notes && m_noteEditMode))) ? MA_ACTIVATE : MA_NOACTIVATE;
 
     case WM_MOUSEWHEEL: {
-        if (m_expanded) {
-            int delta = GET_WHEEL_DELTA_WPARAM(wParam);
-            if (delta != 0) {
-                POINT cur = {};
-                if (GetCursorPos(&cur)) ScreenToClient(hwnd, &cur);
-                if (m_activeTab == IslandTab::Music && m_audioPtr && PtInRect(&m_volHitRect, cur)) {
-                    int stepVol = (delta > 0) ? 4 : -4;
-                    m_audioPtr->AdjustVolumePct(stepVol);
+        int delta = GET_WHEEL_DELTA_WPARAM(wParam);
+        if (delta != 0) {
+            // Configurable collapsed scroll action! (1=Volume, 2=Companions)
+            if (!m_expanded) {
+                if (m_scrollAction == 1 && m_audioPtr) {
+                    m_audioPtr->AdjustVolumePct((delta > 0) ? 4 : -4);
+                    ShowSpeechBubble(L"\u0413\u0440\u043e\u043c\u043a\u043e\u0441\u0442\u044c", 1.2f);
                     m_forceRedraw = true;
                     return 0;
-                }
-                if (PtInRect(&m_chibiHitRect, cur) && !m_perched) {
+                } else if (m_scrollAction == 2 && !m_perched) {
                     int step = (delta > 0) ? -1 : 1;
                     int next = (static_cast<int>(m_chibi) + step + kChibiCount) % kChibiCount;
                     SetChibi(static_cast<ChibiType>(next));
@@ -2099,15 +2247,35 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
                     m_forceRedraw = true;
                     return 0;
                 }
-                int curTab = static_cast<int>(m_activeTab);
-                int step = (delta > 0) ? -1 : 1;
-                m_activeTab = static_cast<IslandTab>((curTab + step + 5) % 5);
-                m_citySearchMode = false;
-                m_noteEditMode = false;
-                SetSearchInputFocus(false);
-                if (m_activeTab == IslandTab::Telemetry) m_expandJustTriggered = true;
-                m_forceRedraw = true;
+                return 0;
             }
+            POINT cur = {};
+            if (GetCursorPos(&cur)) ScreenToClient(hwnd, &cur);
+            if (m_activeTab == IslandTab::Music && m_audioPtr && PtInRect(&m_volHitRect, cur)) {
+                int stepVol = (delta > 0) ? 4 : -4;
+                m_audioPtr->AdjustVolumePct(stepVol);
+                m_forceRedraw = true;
+                return 0;
+            }
+            if (PtInRect(&m_chibiHitRect, cur) && !m_perched) {
+                int step = (delta > 0) ? -1 : 1;
+                int next = (static_cast<int>(m_chibi) + step + kChibiCount) % kChibiCount;
+                SetChibi(static_cast<ChibiType>(next));
+                m_chibiEngine.OnChibiClicked();
+                ShowChibiBanner(ChibiEngine::GetChibiDisplayName(m_chibi));
+                m_pendingCmd.saveChibi = true;
+                m_pendingCmd.chibi = m_chibi;
+                m_forceRedraw = true;
+                return 0;
+            }
+            int curTab = static_cast<int>(m_activeTab);
+            int step = (delta > 0) ? -1 : 1;
+            m_activeTab = static_cast<IslandTab>((curTab + step + 6) % 6);
+            m_citySearchMode = false;
+            m_noteEditMode = false;
+            SetSearchInputFocus(false);
+            if (m_activeTab == IslandTab::Telemetry) m_expandJustTriggered = true;
+            m_forceRedraw = true;
         }
         return 0;
     }
@@ -2541,52 +2709,86 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             SetSearchInputFocus(false);
             break;
         case HIT_HOME_REGION:
+            m_expanded = false;
             ShellExecuteW(nullptr, L"open", L"ms-screenclip:", nullptr, nullptr, SW_SHOWNORMAL);
-            ShowSpeechBubble(L"\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u043e\u0431\u043b\u0430\u0441\u0442\u044c", 2.8f);
+            ShowSpeechBubble(L"\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u043e\u0431\u043b\u0430\u0441\u0442\u044c", 2.6f);
             break;
         case HIT_HOME_FULLSCREEN: {
             wchar_t saved[MAX_PATH] = {};
-            if (CaptureFullScreenBmp(saved, MAX_PATH)) ShowSpeechBubble(L"\u0421\u043a\u0440\u0438\u043d\u0448\u043e\u0442 \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d!", 3.2f);
-            else ShowSpeechBubble(L"\u041e\u0448\u0438\u0431\u043a\u0430 \u0441\u043a\u0440\u0438\u043d\u0448\u043e\u0442\u0430", 3.0f);
+            m_expanded = false;
+            if (CaptureFullScreenPngAndClipboard(m_hwnd, saved, MAX_PATH)) {
+                ShowSpeechBubble(L"\u0421\u043a\u0440\u0438\u043d\u0448\u043e\u0442 PNG \u0432 \u0431\u0443\u0444\u0435\u0440\u0435!", 3.2f);
+            } else {
+                ShowSpeechBubble(L"\u041e\u0448\u0438\u0431\u043a\u0430 \u0441\u043a\u0440\u0438\u043d\u0448\u043e\u0442\u0430", 3.0f);
+            }
             break;
         }
-        case HIT_HOME_OCR:
-            ShellExecuteW(nullptr, L"open", L"ms-screenclip:", nullptr, nullptr, SW_SHOWNORMAL);
-            ShowSpeechBubble(L"OCR / \u0442\u0435\u043a\u0441\u0442 \u0441 \u044d\u043a\u0440\u0430\u043d\u0430", 2.8f);
+        case HIT_HOME_OCR: {
+            wchar_t sx[MAX_PATH] = {};
+            m_expanded = false;
+            if (FindShareXExe(sx)) {
+                ShellExecuteW(nullptr, L"open", sx, L"-OCR", nullptr, SW_SHOWNORMAL);
+                ShowSpeechBubble(L"\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u0435 \u0442\u0435\u043a\u0441\u0442 (ShareX OCR)", 3.0f);
+            } else {
+                ShellExecuteW(nullptr, L"open", L"ms-screenclip:", nullptr, nullptr, SW_SHOWNORMAL);
+                ShowSpeechBubble(L"\u0412 \u041d\u043e\u0436\u043d\u0438\u0446\u0430\u0445 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u0422\u0435\u043a\u0441\u0442\u00bb", 3.5f);
+            }
             break;
+        }
         case HIT_HOME_QR: {
+            wchar_t txt[192] = {};
             if (OpenClipboard(m_hwnd)) {
                 HANDLE hD = GetClipboardData(CF_UNICODETEXT);
-                wchar_t txt[128] = {};
-                if (hD) { const wchar_t* s = static_cast<const wchar_t*>(GlobalLock(hD)); if (s) { lstrcpynW(txt, s, 128); GlobalUnlock(hD); } }
+                if (hD) {
+                    const wchar_t* s = static_cast<const wchar_t*>(GlobalLock(hD));
+                    if (s) { lstrcpynW(txt, s, 192); GlobalUnlock(hD); }
+                }
                 CloseClipboard();
-                if (txt[0]) {
-                    wchar_t url[320] = {};
-                    swprintf_s(url, L"https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=%s", txt);
-                    ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
-                } else ShowSpeechBubble(L"\u0421\u043a\u043e\u043f\u0438\u0440\u0443\u0439\u0442\u0435 \u0442\u0435\u043a\u0441\u0442 \u0434\u043b\u044f QR", 3.0f);
+            }
+            if (txt[0]) {
+                wchar_t enc[512] = {};
+                UrlEncodeUtf8(txt, enc, 512);
+                wchar_t url[640] = {};
+                swprintf_s(url, L"https://api.qrserver.com/v1/create-qr-code/?size=360x360&data=%s", enc);
+                ShellExecuteW(nullptr, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
+                ShowSpeechBubble(L"QR-\u043a\u043e\u0434 \u0441\u043e\u0437\u0434\u0430\u043d!", 2.5f);
+            } else {
+                ShowSpeechBubble(L"\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0441\u043a\u043e\u043f\u0438\u0440\u0443\u0439\u0442\u0435 \u0442\u0435\u043a\u0441\u0442!", 3.2f);
             }
             break;
         }
         case HIT_HOME_COLOR:
             m_colorPickerArmed = true;
-            ShowSpeechBubble(L"\u041a\u043b\u0438\u043a \u043f\u043e \u044d\u043a\u0440\u0430\u043d\u0443 \u2014 \u0446\u0432\u0435\u0442 HEX", 3.5f);
+            m_colorPickerWaitRelease = true;
+            m_expanded = false;
+            ShowSpeechBubble(L"\u041a\u043b\u0438\u043a \u043f\u043e \u043b\u044e\u0431\u043e\u043c\u0443 \u0446\u0432\u0435\u0442\u0443 (Esc \u2014 \u043e\u0442\u043c.)", 4.5f);
             break;
-        case HIT_HOME_PLAIN:
-            if (StripClipboardToPlainText(m_hwnd)) ShowSpeechBubble(L"\u0424\u043e\u0440\u043c\u0430\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u043e\u0447\u0438\u0449\u0435\u043d\u043e!", 2.8f);
-            else ShowSpeechBubble(L"\u0411\u0443\u0444\u0435\u0440 \u043f\u0443\u0441\u0442", 2.4f);
+        case HIT_HOME_PLAIN: {
+            int nChars = StripClipboardToPlainText(m_hwnd);
+            if (nChars >= 0) {
+                wchar_t pb[48] = {};
+                swprintf_s(pb, L"\u0427\u0438\u0441\u0442\u044b\u0439 \u0442\u0435\u043a\u0441\u0442: %d \u0441\u0438\u043c\u0432.", nChars);
+                ShowSpeechBubble(pb, 2.8f);
+            } else ShowSpeechBubble(L"\u0411\u0443\u0444\u0435\u0440 \u043f\u0443\u0441\u0442", 2.4f);
             break;
+        }
         case HIT_HOME_REC: {
-            INPUT in[4] = {};
-            in[0].type = INPUT_KEYBOARD; in[0].ki.wVk = VK_LWIN;
-            in[1].type = INPUT_KEYBOARD; in[1].ki.wVk = VK_MENU;
-            in[2].type = INPUT_KEYBOARD; in[2].ki.wVk = 'R';
-            in[3].type = INPUT_KEYBOARD; in[3].ki.wVk = 'R'; in[3].ki.dwFlags = KEYEVENTF_KEYUP;
-            SendInput(4, in, sizeof(INPUT));
-            INPUT up[2] = {};
-            up[0].type = INPUT_KEYBOARD; up[0].ki.wVk = VK_MENU; up[0].ki.dwFlags = KEYEVENTF_KEYUP;
-            up[1].type = INPUT_KEYBOARD; up[1].ki.wVk = VK_LWIN; up[1].ki.dwFlags = KEYEVENTF_KEYUP;
-            SendInput(2, up, sizeof(INPUT));
+            wchar_t sx[MAX_PATH] = {};
+            m_expanded = false;
+            if (FindShareXExe(sx)) {
+                ShellExecuteW(nullptr, L"open", sx, L"-ScreenRecorder", nullptr, SW_SHOWNORMAL);
+                ShowSpeechBubble(L"\u0417\u0430\u043f\u0438\u0441\u044c \u044d\u043a\u0440\u0430\u043d\u0430 (ShareX)", 3.0f);
+            } else {
+                INPUT in[6] = {};
+                in[0].type = INPUT_KEYBOARD; in[0].ki.wVk = VK_LWIN;
+                in[1].type = INPUT_KEYBOARD; in[1].ki.wVk = VK_MENU;
+                in[2].type = INPUT_KEYBOARD; in[2].ki.wVk = 'R';
+                in[3].type = INPUT_KEYBOARD; in[3].ki.wVk = 'R';       in[3].ki.dwFlags = KEYEVENTF_KEYUP;
+                in[4].type = INPUT_KEYBOARD; in[4].ki.wVk = VK_MENU;   in[4].ki.dwFlags = KEYEVENTF_KEYUP;
+                in[5].type = INPUT_KEYBOARD; in[5].ki.wVk = VK_LWIN;   in[5].ki.dwFlags = KEYEVENTF_KEYUP;
+                SendInput(6, in, sizeof(INPUT));
+                ShowSpeechBubble(L"\u0417\u0430\u043f\u0438\u0441\u044c (Game Bar)", 2.8f);
+            }
             break;
         }
         case HIT_HOME_CMD:
@@ -2594,11 +2796,52 @@ LRESULT DynamicIsland::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
                 ShellExecuteW(nullptr, L"open", L"cmd.exe", nullptr, nullptr, SW_SHOWNORMAL);
             }
             break;
+        case HIT_HOME_TRASH:
+            SHEmptyRecycleBinW(m_hwnd, nullptr, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+            ShowSpeechBubble(L"\u041a\u043e\u0440\u0437\u0438\u043d\u0430 \u043e\u0447\u0438\u0449\u0435\u043d\u0430!", 2.6f);
+            break;
+        case HIT_HOME_LOCK:
+            m_expanded = false;
+            LockWorkStation();
+            break;
+        case HIT_HOME_FOCUS25:
+            m_stopwatchMode = false;
+            m_pomodoroMinutes = 25;
+            m_timerTotalSec = 25 * 60;
+            m_timerRemainSec = static_cast<float>(m_timerTotalSec);
+            m_timerRunning = true;
+            m_activeTab = IslandTab::Timer;
+            ShowSpeechBubble(L"\u0424\u043e\u043a\u0443\u0441 25 \u043c\u0438\u043d!", 2.6f);
+            break;
         case HIT_SYS_DISCORD_MIC:
-            if (m_discordRunning) { m_discordMuted = !m_discordMuted; SendDiscordChord(false); }
+            // 100% REAL two-way synced Windows default Microphone endpoint mute!
+            if (m_audioPtr && m_audioPtr->ToggleMicMute()) {
+                m_micAvailable = m_audioPtr->GetMicState(&m_micMuted);
+            } else {
+                ShowSpeechBubble(L"\u041c\u0438\u043a\u0440\u043e\u0444\u043e\u043d \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d", 2.5f);
+            }
+            m_forceRedraw = true;
             break;
         case HIT_SYS_DISCORD_DEAF:
-            if (m_discordRunning) { m_discordDeafened = !m_discordDeafened; SendDiscordChord(true); }
+            // 100% REAL two-way synced Discord.exe WASAPI audio session mute!
+            if (m_audioPtr && m_discordAudioFound) {
+                m_audioPtr->ToggleDiscordMute();
+                m_audioPtr->GetDiscordAudioState(&m_discordAudioFound, &m_discordMuted);
+            } else if (!m_discordRunning) {
+                ShowSpeechBubble(L"Discord \u043d\u0435 \u0437\u0430\u043f\u0443\u0449\u0435\u043d", 2.5f);
+            } else {
+                ShowSpeechBubble(L"\u0412 Discord \u043d\u0435\u0442 \u0430\u0443\u0434\u0438\u043e\u0441\u0435\u0441\u0441\u0438\u0438", 2.5f);
+            }
+            m_forceRedraw = true;
+            break;
+        case HIT_SYS_PRIVACY_OPEN:
+            ShellExecuteW(nullptr, L"open",
+                          m_privacyCamActive ? L"ms-settings:privacy-webcam" : L"ms-settings:privacy-microphone",
+                          nullptr, nullptr, SW_SHOWNORMAL);
+            break;
+        case HIT_SYS_BATTERY_REFRESH:
+            if (m_batteryPtr) m_batteryPtr->RequestRefresh();
+            ShowSpeechBubble(L"\u041e\u0431\u043d\u043e\u0432\u043b\u044f\u044e \u0437\u0430\u0440\u044f\u0434...", 2.0f);
             break;
         case HIT_SYS_DND_30:  SetDndMinutes(30); break;
         case HIT_SYS_DND_60:  SetDndMinutes(60); break;
@@ -3990,71 +4233,193 @@ void DynamicIsland::FillRoundedGlass(float cx, float cy, float hw, float hh, flo
     }
 
     if (m_notchMode) {
-        // Silky-smooth 4x4 supersampled DekStyle Notch (pure #000000, flush y=0, zero jagged pixels!)
-        float earR = m_expanded ? 12.0f * s : 9.0f * s;
-        float botR = m_expanded ? 22.0f * s : 14.0f * s;
+        // Silky-smooth continuous Signed Distance Field (SDF) DekStyle Notch!
+        // Zero jagged pixels: exact 256-level AA on exterior, concave ears, body->rim blend, AND outer glow halo!
+        // 10 independent body styles (m_notchStyle 0..9)
+        static const uint8_t kBodyTop[10][3] = {
+            {  0,  0,  0 }, // 0 Pitch Black (OLED)
+            { 20, 21, 27 }, // 1 Obsidian satin
+            { 24, 25, 31 }, // 2 Carbon weave
+            { 14, 28, 48 }, // 3 Winter Frost
+            { 42, 18, 36 }, // 4 Spring Sakura
+            { 14, 38, 28 }, // 5 Summer Meadow
+            { 44, 22, 14 }, // 6 Autumn Maple
+            { 30, 14, 52 }, // 7 Synthwave
+            { 12, 22, 42 }, // 8 Deep Navy
+            { 28, 16, 18 }  // 9 Volcanic ember
+        };
+        static const uint8_t kBodyBot[10][3] = {
+            {  0,  0,  0 },
+            { 10, 11, 15 },
+            { 16, 17, 21 },
+            {  8, 16, 28 },
+            { 22, 10, 20 },
+            {  8, 22, 18 },
+            { 24, 12,  8 },
+            { 14,  8, 28 },
+            {  6, 12, 24 },
+            { 14,  8, 10 }
+        };
+        int bs = ClampInt(m_notchStyle, 0, 9);
+        int rs = ClampInt(m_notchRimStyle, 0, 9);
+        bool hasRim = (rs != 0);
+        float audioPulse = (m_notchAudioGlow && audio.active)
+            ? ClampFloat(0.25f + audio.bass * 0.75f + audio.mid * 0.3f, 0.0f, 1.0f) : 0.0f;
+        bool hasGlow = (rs == 3 || rs == 4 || rs == 5 || rs == 7 || rs == 8 || rs == 9);
+        float glowPad = hasGlow ? ((m_expanded ? 8.0f : 7.0f) * s) : (2.0f * s);
+        float earR = (m_notchEarStyle == 3) ? 0.0f
+                   : (m_notchEarStyle == 0 ? (m_expanded ? 16.0f : 12.0f)
+                   : (m_notchEarStyle == 2 ? (m_expanded ? 6.0f  : 5.0f)
+                                           : (m_expanded ? 12.0f : 9.0f))) * s;
+        float botR = (m_notchCornerStyle == 0 ? (m_expanded ? 28.0f : hh)
+                    : (m_notchCornerStyle == 2 ? (m_expanded ? 10.0f : 7.0f)
+                                               : (m_expanded ? 22.0f : 14.0f))) * s;
+        if (botR > hh) botR = hh;
         float botY = cy + hh;
-        int ox0 = ClampInt(static_cast<int>(floorf(cx - hw - earR - 1.0f)), 0, m_canvasW - 1);
-        int ox1 = ClampInt(static_cast<int>(ceilf (cx + hw + earR + 1.0f)), 0, m_canvasW - 1);
-        int oy1 = ClampInt(static_cast<int>(ceilf (botY + 1.0f)), 0, m_canvasH - 1);
-        float earR2 = earR * earR;
-        float botR2 = botR * botR;
+        float invBotY = (botY > 1.0f) ? (1.0f / botY) : 0.0f;
+        float rimW = (rs == 1) ? (1.1f * s) : (1.55f * s);
+        if (rs == 5 && audioPulse > 0.05f) rimW += audioPulse * 0.55f * s;
 
-        // Exact continuous silhouette point-in-notch test
-        auto insideNotch = [&](float x, float y) -> bool {
-            if (y < 0.0f || y > botY) return false;
-            float ax = fabsf(x - cx);
-            if (ax <= hw) {
-                if (y <= botY - botR || ax <= hw - botR) return true;
-                float dx = ax - (hw - botR);
-                float dy = y - (botY - botR);
-                return (dx * dx + dy * dy) <= botR2;
-            }
-            if (y < earR && ax <= hw + earR) {
+        int ox0 = ClampInt(static_cast<int>(floorf(cx - hw - earR - glowPad)), 0, m_canvasW - 1);
+        int ox1 = ClampInt(static_cast<int>(ceilf (cx + hw + earR + glowPad)), 0, m_canvasW - 1);
+        int oy1 = ClampInt(static_cast<int>(ceilf (botY + glowPad)), 0, m_canvasH - 1);
+
+        // Season rim accent colors cached once per frame
+        uint8_t seaR = 110, seaG = 224, seaB = 255;
+        if (rs == 6) {
+            uint8_t tbR, tbG, tbB, taR, taG, taB, tlR, tlG, tlB, trR, trG, trB;
+            GetEffectiveThemeColors(tbR, tbG, tbB, taR, taG, taB, tlR, tlG, tlB, trR, trG, trB);
+            seaR = taR; seaG = taG; seaB = taB;
+        }
+
+        // Exact continuous SDF of the notch silhouette (d < 0 inside, d > 0 outside)
+        auto notchSdf = [&](float ax, float y) -> float {
+            if (earR > 0.5f && y < earR && ax >= hw - 0.001f) {
                 float dx = (hw + earR) - ax;
                 float dy = earR - y;
-                return (dx * dx + dy * dy) >= earR2;
+                return earR - sqrtf(dx * dx + dy * dy);
             }
-            return false;
+            float qx = ax - (hw - botR);
+            float qy = y - (botY - botR);
+            float ox = qx > 0.0f ? qx : 0.0f;
+            float oy = qy > 0.0f ? qy : 0.0f;
+            float outside = sqrtf(ox * ox + oy * oy);
+            float inside = (qx > qy ? qx : qy);
+            if (inside > 0.0f) inside = 0.0f;
+            return outside + inside - botR;
         };
 
-        int fastX0 = ClampInt(static_cast<int>(ceilf(cx - hw + 1.5f)), 0, m_canvasW);
-        int fastX1 = ClampInt(static_cast<int>(floorf(cx + hw - 1.5f)), 0, m_canvasW);
-        int fastYBot = static_cast<int>(floorf(botY - botR - 1.0f));
-        static const float kSub[4] = { 0.125f, 0.375f, 0.625f, 0.875f };
+        auto rimColorAt = [&](float px, float y, float& rr, float& rg, float& rb) {
+            float u = (px / (hw > 1.0f ? hw : 1.0f)) * 0.5f + 0.5f;
+            float v = ClampFloat(y * invBotY, 0.0f, 1.0f);
+            switch (rs) {
+            case 1: rr = 78.0f; rg = 82.0f; rb = 96.0f; break; // Graphite hairline
+            case 2: { // Chrome silver gradient
+                float sh = 148.0f + 98.0f * (1.0f - v) * (0.6f + 0.4f * FastSin(u * 3.14159f + timeSec * 0.7f));
+                rr = sh; rg = sh + 4.0f; rb = sh + 12.0f; break;
+            }
+            case 3: { // Aurora flowing rainbow-teal-violet
+                float ph = u * 4.2f + v * 1.4f - timeSec * 1.6f;
+                rr = 98.0f + 122.0f * (0.5f + 0.5f * FastSin(ph));
+                rg = 198.0f + 54.0f * (0.5f + 0.5f * FastSin(ph + 2.1f));
+                rb = 212.0f + 42.0f * (0.5f + 0.5f * FastSin(ph + 4.2f));
+                break;
+            }
+            case 4: { // Neon cyan <-> magenta
+                float p = 0.5f + 0.5f * FastSin(u * 3.2f + timeSec * 2.1f);
+                rr = 64.0f + 188.0f * p;
+                rg = 236.0f - 148.0f * p;
+                rb = 255.0f;
+                break;
+            }
+            case 5: { // Audio reactive glow
+                float p = 0.5f + 0.5f * FastSin(u * 4.0f + timeSec * 3.2f);
+                float lift = 0.45f + 0.55f * audioPulse;
+                rr = (92.0f + 150.0f * p) * lift;
+                rg = (210.0f - 70.0f * p) * lift;
+                rb = 255.0f * lift;
+                break;
+            }
+            case 6: rr = seaR; rg = seaG; rb = seaB; break; // Season accent
+            case 7: { // Gold luxury shimmer
+                float gl = 0.72f + 0.28f * FastSin(u * 5.0f - timeSec * 1.3f);
+                rr = 255.0f * gl; rg = 204.0f * gl; rb = 96.0f * gl; break;
+            }
+            case 8: rr = 255.0f; rg = 64.0f; rb = 92.0f; break; // Crimson glow
+            default: rr = 72.0f; rg = 248.0f; rb = 148.0f; break; // Matrix lime
+            }
+        };
+
+        // Soft top-edge specular frost sheen for Winter style (bs==3)
+        float bTR = kBodyTop[bs][0], bTG = kBodyTop[bs][1], bTB = kBodyTop[bs][2];
+        float bBR = kBodyBot[bs][0], bBG = kBodyBot[bs][1], bBB = kBodyBot[bs][2];
 
         for (int y = 0; y <= oy1; ++y) {
             uint32_t* row = m_pixels + static_cast<size_t>(y) * m_canvasW;
-            bool inSolidY = (y <= fastYBot) && (fastX1 > fastX0);
-            if (inSolidY) {
-                for (int x = fastX0; x < fastX1; ++x) row[x] = 0xFF000000u;
-            }
-            int rx0 = (y < static_cast<int>(ceilf(earR + 1.0f))) ? ox0 : ClampInt(static_cast<int>(floorf(cx - hw - 1.0f)), 0, m_canvasW - 1);
-            int rx1 = (y < static_cast<int>(ceilf(earR + 1.0f))) ? ox1 : ClampInt(static_cast<int>(ceilf (cx + hw + 1.0f)), 0, m_canvasW - 1);
-            for (int x = rx0; x <= rx1; ++x) {
-                if (inSolidY && x >= fastX0 && x < fastX1) continue;
-                float fx = static_cast<float>(x) + 0.5f;
-                float ax = fabsf(fx - cx);
-                // Fast reject outside bounding band
-                if (ax > hw + earR + 1.0f) continue;
-                if (y >= static_cast<int>(ceilf(earR + 1.0f)) && ax > hw + 1.0f) continue;
-                // Fast accept solid bottom middle
-                if (y > fastYBot && y < static_cast<int>(floorf(botY - 1.0f)) && ax < hw - botR - 1.0f) {
-                    row[x] = 0xFF000000u;
+            float fy = static_cast<float>(y) + 0.5f;
+            float vy = ClampFloat(fy * invBotY, 0.0f, 1.0f);
+            float baseR = bTR + (bBR - bTR) * vy;
+            float baseG = bTG + (bBG - bTG) * vy;
+            float baseB = bTB + (bBB - bTB) * vy;
+
+            for (int x = ox0; x <= ox1; ++x) {
+                float px = (static_cast<float>(x) + 0.5f) - cx;
+                float ax = fabsf(px);
+                if (y >= static_cast<int>(ceilf(earR + glowPad)) && ax > hw + glowPad) continue;
+
+                float d = notchSdf(ax, fy);
+                if (d > glowPad) continue;
+
+                if (d >= 0.5f) {
+                    // Exterior soft anti-aliased glow halo only!
+                    if (hasGlow) {
+                        float glowStr = (rs == 5) ? (0.14f + 0.36f * audioPulse) : 0.24f;
+                        float ga = expf(-d * (0.48f / s)) * glowStr;
+                        if (ga > 0.01f) {
+                            float rr, rg, rb;
+                            rimColorAt(px, fy, rr, rg, rb);
+                            uint8_t a8 = static_cast<uint8_t>(ClampFloat(ga * 255.0f, 0.0f, 255.0f));
+                            row[x] = BlendSrcOver(row[x], PackPremulARGB(a8,
+                                static_cast<uint8_t>(ClampFloat(rr, 0.0f, 255.0f)),
+                                static_cast<uint8_t>(ClampFloat(rg, 0.0f, 255.0f)),
+                                static_cast<uint8_t>(ClampFloat(rb, 0.0f, 255.0f))));
+                        }
+                    }
                     continue;
                 }
-                int hits = 0;
-                for (int sy = 0; sy < 4; ++sy) {
-                    float py = static_cast<float>(y) + kSub[sy];
-                    for (int sx = 0; sx < 4; ++sx) {
-                        if (insideNotch(static_cast<float>(x) + kSub[sx], py)) ++hits;
+
+                // Interior body color (with crisp subtle textures for Carbon / Winter / Sakura / Volcanic)
+                float cr = baseR, cg = baseG, cb = baseB;
+                if (bs == 2 && (((x + y) & 3) == 0)) { cr += 4.5f; cg += 4.5f; cb += 5.5f; }
+                else if (bs == 3 && vy > 0.78f) {
+                    float fz = (vy - 0.78f) / 0.22f;
+                    cr += 18.0f * fz; cg += 28.0f * fz; cb += 42.0f * fz;
+                } else if (bs == 4 && vy < 0.35f) {
+                    float sp = 1.0f - vy / 0.35f;
+                    cr += 18.0f * sp; cg += 6.0f * sp; cb += 14.0f * sp;
+                } else if (bs == 9) {
+                    float em = ClampFloat(1.0f - fabsf(px) / (hw + 1.0f), 0.0f, 1.0f) * vy;
+                    cr += 28.0f * em; cg += 6.0f * em;
+                }
+                if (hasRim) {
+                    // Smooth 1.0px AA blend from body into rim outline — zero jagged steps!
+                    float rimT = ClampFloat((rimW - (-d)) + 0.5f, 0.0f, 1.0f);
+                    if (rimT > 0.004f) {
+                        float rr, rg, rb;
+                        rimColorAt(px, fy, rr, rg, rb);
+                        cr += (rr - cr) * rimT;
+                        cg += (rg - cg) * rimT;
+                        cb += (rb - cb) * rimT;
                     }
                 }
-                if (hits == 16) {
-                    row[x] = 0xFF000000u;
-                } else if (hits > 0) {
-                    uint8_t a = static_cast<uint8_t>((hits * 255 + 8) / 16);
-                    row[x] = BlendSrcOver(row[x], static_cast<uint32_t>(a) << 24);
+                uint8_t cov = static_cast<uint8_t>(ClampFloat((0.5f - d) * 255.0f, 0.0f, 255.0f));
+                uint8_t r8 = static_cast<uint8_t>(ClampFloat(cr, 0.0f, 255.0f));
+                uint8_t g8 = static_cast<uint8_t>(ClampFloat(cg, 0.0f, 255.0f));
+                uint8_t b8 = static_cast<uint8_t>(ClampFloat(cb, 0.0f, 255.0f));
+                if (cov == 255) {
+                    row[x] = 0xFF000000u | (static_cast<uint32_t>(r8) << 16) | (static_cast<uint32_t>(g8) << 8) | b8;
+                } else if (cov > 0) {
+                    row[x] = BlendSrcOver(row[x], PackPremulARGB(cov, r8, g8, b8));
                 }
             }
         }
@@ -4100,7 +4465,7 @@ void DynamicIsland::FillRoundedGlass(float cx, float cy, float hw, float hh, flo
     bool isCloud   = (effTex == IslandTheme::SakuraGlow);
     bool isBotan   = (effTex == IslandTheme::EmeraldSun);
     bool isRetro   = (effTex == IslandTheme::AutumnAmber);
-    bool isMinimal = (effTex == IslandTheme::Obsidian);
+    bool isMinimal = (effTex == IslandTheme::Obsidian || effTex >= IslandTheme::MatteCharcoal);
     float chamferCut = isCyber ? ((hh * 0.58f < 12.0f * s) ? hh * 0.58f : 12.0f * s)
                                : ((hh * 0.52f < 11.0f * s) ? hh * 0.52f : 11.0f * s);
     float effRimThick = isMinimal ? (1.15f * s) : (isCrystal || isCyber ? 2.4f * s : rimThick);
@@ -4177,8 +4542,13 @@ void DynamicIsland::FillRoundedGlass(float cx, float cy, float hw, float hh, flo
                     texAdd = ((ty & 3) == 0 ? 7.0f : 0.0f);
                     break;
                 }
-                case IslandTheme::Obsidian: {
-                    // Clean pure DekStyle pitch-black finish (zero grain noise)
+                case IslandTheme::Obsidian:
+                case IslandTheme::MatteCharcoal:
+                case IslandTheme::MatteSlate:
+                case IslandTheme::MatteNavy:
+                case IslandTheme::MatteForest:
+                case IslandTheme::MatteBurgundy: {
+                    // Pure clean opaque matte finish (zero glass sheen, zero grain noise!)
                     texAdd = 0.0f;
                     break;
                 }
@@ -4593,8 +4963,12 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
 
     SYSTEMTIME st = {};
     GetLocalTime(&st);
-    wchar_t timeBuf[16] = {};
-    swprintf_s(timeBuf, L"%02d:%02d", st.wHour, st.wMinute);
+    wchar_t timeBuf[24] = {};
+    if (m_notchShowSeconds && m_expandT < 0.35f) {
+        swprintf_s(timeBuf, L"%02d:%02d:%02d", st.wHour, st.wMinute, st.wSecond);
+    } else {
+        swprintf_s(timeBuf, L"%02d:%02d", st.wHour, st.wMinute);
+    }
 
     float leftX = cx - hwPill;
     float rightX = cx + hwPill;
@@ -4732,23 +5106,87 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                 }
             }
         } else {
-            // Clean minimalist Time + Pin dot + RU/EN/CAPS flash + Chibi!
+            // Clean minimalist Time + optional seconds / date / CPU% / weather / DND / CapsLock dot + sleek Language pill!
             float padX = 18.0f * s;
             const TextCacheEntry* clk = GetOrRenderText(0, timeBuf);
             float clkH = clk ? static_cast<float>(clk->height) : 22.0f * s;
+            float clkW = static_cast<float>(MeasureTextWidth(0, timeBuf));
             DrawTextStr(0, leftX + padX, cy - clkH * 0.5f - 1.0f * s, timeBuf, 255, 255, 255, uiAlpha);
             if (m_pinnedTop) {
                 uint8_t tbR, tbG, tbB, taR, taG, taB, tlR, tlG, tlB, trR, trG, trB;
                 GetEffectiveThemeColors(tbR, tbG, tbB, taR, taG, taB, tlR, tlG, tlB, trR, trG, trB);
                 FillAACircle(leftX + 10.5f * s, cy, 2.2f * s, uiAlpha, taR, taG, taB);
+            } else if (m_notchChargeGlow && hw.hasBattery && hw.acOnline && hw.batteryPct < 100) {
+                float cp = 0.55f + 0.45f * FastSin(m_animTime * 3.0f);
+                FillAACircle(leftX + 10.5f * s, cy, 2.2f * s, static_cast<uint8_t>(uiAlpha * cp), 48, 214, 96);
             }
-            // Idea 5: Brief RU / EN / CAPS indicator pill flash
+            float curInfoX = leftX + padX + clkW + 7.0f * s;
+            float maxInfoX = chibiX - 20.0f * s;
+            if (m_notchShowDate && curInfoX + 36.0f * s < maxInfoX) {
+                static const wchar_t* kMon[12] = { L"\u044f\u043d\u0432", L"\u0444\u0435\u0432", L"\u043c\u0430\u0440", L"\u0430\u043f\u0440", L"\u043c\u0430\u0439", L"\u0438\u044e\u043d", L"\u0438\u044e\u043b", L"\u0430\u0432\u0433", L"\u0441\u0435\u043d", L"\u043e\u043a\u0442", L"\u043d\u043e\u044f", L"\u0434\u0435\u043a" };
+                wchar_t dStr[16] = {};
+                swprintf_s(dStr, L"%d %s", st.wDay, kMon[(st.wMonth >= 1 && st.wMonth <= 12) ? (st.wMonth - 1) : 0]);
+                DrawTextStr(2, curInfoX, cy - 6.0f * s, dStr, 148, 152, 166, uiAlpha);
+                curInfoX += static_cast<float>(MeasureTextWidth(2, dStr)) + 7.0f * s;
+            }
+            if (m_notchShowWeatherMini && m_weather.hasData && curInfoX + 26.0f * s < maxInfoX) {
+                wchar_t wStr[16] = {};
+                swprintf_s(wStr, L"%.0f\u00B0", m_weather.tempC);
+                DrawTextStr(2, curInfoX, cy - 6.0f * s, wStr, 180, 212, 248, uiAlpha);
+                curInfoX += static_cast<float>(MeasureTextWidth(2, wStr)) + 7.0f * s;
+            }
+            if (m_notchShowSysMini && curInfoX + 34.0f * s < maxInfoX) {
+                wchar_t cStr[16] = {};
+                swprintf_s(cStr, L"%.0f%%", hw.cpuLoadPct);
+                uint8_t cr = hw.cpuLoadPct >= 80.0f ? 255 : (hw.cpuLoadPct >= 50.0f ? 255 : 148);
+                uint8_t cg = hw.cpuLoadPct >= 80.0f ? 105 : (hw.cpuLoadPct >= 50.0f ? 204 : 156);
+                uint8_t cb = hw.cpuLoadPct >= 80.0f ? 97  : (hw.cpuLoadPct >= 50.0f ? 84  : 170);
+                DrawTextStr(2, curInfoX, cy - 6.0f * s, cStr, cr, cg, cb, uiAlpha);
+                curInfoX += static_cast<float>(MeasureTextWidth(2, cStr)) + 7.0f * s;
+            }
+            if (m_notchShowDndBadge && IsDndActive() && curInfoX + 14.0f * s < maxInfoX) {
+                FillAACircle(curInfoX + 6.0f * s, cy, 6.2f * s, static_cast<uint8_t>(uiAlpha * 0.90f), 94, 92, 230);
+                DrawTextStr(2, curInfoX + 2.0f * s, cy - 6.8f * s, L"\u263E", 255, 255, 255, uiAlpha);
+                curInfoX += 16.0f * s;
+            }
+            if (m_notchShowCapsDot && (GetKeyState(VK_CAPITAL) & 1) != 0) {
+                FillAACircle(leftX + 10.5f * s, cy + (m_pinnedTop ? 6.5f : 0.0f) * s, 2.0f * s, uiAlpha, 255, 184, 48);
+            }
+            // Sleek monochrome-dark Language / CAPS switch badge (NO harsh blue background!)
             if (m_showLayoutCapsInd && m_indBadgeTimer > 0.0f && m_indBadgeText[0]) {
-                uint8_t ba = static_cast<uint8_t>(uiAlpha * ClampFloat(m_indBadgeTimer * 2.5f, 0.0f, 1.0f));
-                float bx0 = leftX + 74.0f * s, by0 = cy - 9.0f * s;
-                FillAARoundRect(bx0, by0, bx0 + 34.0f * s, by0 + 18.0f * s, 6.0f * s, static_cast<uint8_t>(ba * 0.85f), 46, 152, 240);
+                float pIn = ClampFloat(m_indBadgeTimer * 3.0f, 0.0f, 1.0f);
+                uint8_t ba = static_cast<uint8_t>(uiAlpha * pIn);
+                bool isCaps = (lstrcmpW(m_indBadgeText, L"CAPS") == 0);
+                bool isRu = (lstrcmpW(m_indBadgeText, L"RU") == 0);
+                uint8_t bgR = isCaps ? 34 : 24, bgG = isCaps ? 26 : 25, bgB = isCaps ? 18 : 30;
+                uint8_t brR = isCaps ? 245 : 74, brG = isCaps ? 174 : 78, brB = isCaps ? 56 : 92;
+                uint8_t dotR = isCaps ? 255 : (isRu ? 255 : 96);
+                uint8_t dotG = isCaps ? 184 : (isRu ? 108 : 222);
+                uint8_t dotB = isCaps ? 48  : (isRu ? 116 : 168);
+                float bxW = 42.0f * s, bxH = 19.0f * s;
+                float bx0 = leftX + padX + clkW + 6.0f * s;
+                if (bx0 + bxW > maxInfoX) bx0 = maxInfoX - bxW;
+                float by0 = cy - bxH * 0.5f;
+                FillAARoundRect(bx0, by0, bx0 + bxW, by0 + bxH, bxH * 0.5f, static_cast<uint8_t>(ba * 0.96f), brR, brG, brB);
+                FillAARoundRect(bx0 + 1.0f * s, by0 + 1.0f * s, bx0 + bxW - 1.0f * s, by0 + bxH - 1.0f * s, (bxH - 2.0f * s) * 0.5f, ba, bgR, bgG, bgB);
+                FillAACircle(bx0 + 8.5f * s, cy, 2.3f * s, ba, dotR, dotG, dotB);
                 int bw = MeasureTextWidth(2, m_indBadgeText);
-                DrawTextStr(2, bx0 + (34.0f * s - bw) * 0.5f, by0 + 2.5f * s, m_indBadgeText, 255, 255, 255, ba);
+                DrawTextStr(2, bx0 + 12.0f * s + ((bxW - 15.0f * s) - bw) * 0.5f, by0 + 2.8f * s, m_indBadgeText, 245, 246, 250, ba);
+            }
+        }
+        // Ultra-thin crisp AA song progress bar along the bottom edge of collapsed pill / notch!
+        if (m_notchShowMusicBar && m_hasMedia && m_durMs > 0) {
+            float pFrac = ClampFloat(static_cast<float>(livePosMs) / static_cast<float>(m_durMs), 0.0f, 1.0f);
+            float barPad = 18.0f * s;
+            float bx0 = leftX + barPad, bx1 = rightX - barPad;
+            float by = topY + m_curH - 3.0f * s;
+            if (bx1 > bx0 + 20.0f * s) {
+                FillAARoundRect(bx0, by, bx1, by + 1.8f * s, 0.9f * s, static_cast<uint8_t>(uiAlpha * 0.22f), 255, 255, 255);
+                float fillX = bx0 + (bx1 - bx0) * pFrac;
+                if (fillX > bx0 + 2.0f * s) {
+                    FillAARoundRect(bx0, by, fillX, by + 1.8f * s, 0.9f * s, static_cast<uint8_t>(uiAlpha * 0.88f),
+                                    m_coverAccRGB[0], m_coverAccRGB[1], m_coverAccRGB[2]);
+                }
             }
         }
         // Idea 6: Soft amber pulsing border dot when a wireless device is < 20%
@@ -4806,9 +5244,9 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                 AddHit(nx, tabY, nx + 24.0f * s, tabY + tabH, nHits[ti]);
                 nx += 27.0f * s;
             }
-            // Right utility icons + green battery pill (matching Screenshot 3!)
+            // Right utility icons + green battery pill (individually toggleable in DekStyle Notch tab!)
             float rx = rightX - pad;
-            if (hw.hasBattery) {
+            if (m_notchShowBattery && hw.hasBattery) {
                 float bpW = 42.0f * s;
                 float bx0 = rx - bpW;
                 FillAARoundRect(bx0, tabY + 2.0f * s, rx, tabY + tabH - 2.0f * s, 5.0f * s, uiAlpha, 48, 198, 86);
@@ -4819,27 +5257,33 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                 rx = bx0 - 6.0f * s;
             }
             // Settings gear
-            FillInnerTile(rx - 22.0f * s, tabY, rx, tabY + tabH, 7.0f * s, 26);
-            int gw = MeasureTextWidth(2, L"\u2699");
-            DrawTextStr(2, rx - 22.0f * s + (22.0f * s - gw) * 0.5f, tabY + 3.5f * s, L"\u2699", 210, 214, 224, uiAlpha);
-            AddHit(rx - 22.0f * s, tabY, rx, tabY + tabH, HIT_NOTCH_SETTINGS);
-            rx -= 26.0f * s;
-            // Color picker quick button (crisp vector eyedropper)
-            FillInnerTile(rx - 22.0f * s, tabY, rx, tabY + tabH, 7.0f * s, 26);
-            {
-                float ex = rx - 11.0f * s, ey = tabY + tabH * 0.5f;
-                DrawAACapsule(ex - 3.6f * s, ey + 3.6f * s, ex + 1.8f * s, ey - 1.8f * s, 1.2f * s, uiAlpha, 255, 132, 168);
-                FillAACircle(ex + 2.8f * s, ey - 2.8f * s, 1.9f * s, uiAlpha, 255, 132, 168);
-                FillAACircle(ex - 4.0f * s, ey + 4.0f * s, 0.85f * s, uiAlpha, 255, 188, 208);
+            if (m_notchShowGearBtn) {
+                FillInnerTile(rx - 22.0f * s, tabY, rx, tabY + tabH, 7.0f * s, 26);
+                int gw = MeasureTextWidth(2, L"\u2699");
+                DrawTextStr(2, rx - 22.0f * s + (22.0f * s - gw) * 0.5f, tabY + 3.5f * s, L"\u2699", 210, 214, 224, uiAlpha);
+                AddHit(rx - 22.0f * s, tabY, rx, tabY + tabH, HIT_NOTCH_SETTINGS);
+                rx -= 26.0f * s;
             }
-            AddHit(rx - 22.0f * s, tabY, rx, tabY + tabH, HIT_HOME_COLOR);
-            rx -= 26.0f * s;
+            // Color picker quick button (crisp vector eyedropper)
+            if (m_notchShowColorBtn) {
+                FillInnerTile(rx - 22.0f * s, tabY, rx, tabY + tabH, 7.0f * s, 26);
+                {
+                    float ex = rx - 11.0f * s, ey = tabY + tabH * 0.5f;
+                    DrawAACapsule(ex - 3.6f * s, ey + 3.6f * s, ex + 1.8f * s, ey - 1.8f * s, 1.2f * s, uiAlpha, 255, 132, 168);
+                    FillAACircle(ex + 2.8f * s, ey - 2.8f * s, 1.9f * s, uiAlpha, 255, 132, 168);
+                    FillAACircle(ex - 4.0f * s, ey + 4.0f * s, 0.85f * s, uiAlpha, 255, 188, 208);
+                }
+                AddHit(rx - 22.0f * s, tabY, rx, tabY + tabH, HIT_HOME_COLOR);
+                rx -= 26.0f * s;
+            }
             // Pin top button
-            FillInnerTile(rx - 22.0f * s, tabY, rx, tabY + tabH, 7.0f * s, m_pinnedTop ? 60 : 26, m_pinnedTop);
-            float pCx = rx - 11.0f * s, pCy = tabY + tabH * 0.5f - 1.0f * s;
-            FillAACircle(pCx, pCy - 2.0f * s, 2.5f * s, uiAlpha, m_pinnedTop ? 48 : 185, m_pinnedTop ? 209 : 190, m_pinnedTop ? 88 : 204);
-            DrawAACapsule(pCx, pCy + 0.5f * s, pCx, pCy + 5.0f * s, 0.85f * s, uiAlpha, m_pinnedTop ? 48 : 185, m_pinnedTop ? 209 : 190, m_pinnedTop ? 88 : 204);
-            AddHit(rx - 22.0f * s, tabY, rx, tabY + tabH, HIT_PIN_TOP);
+            if (m_notchShowPinBtn) {
+                FillInnerTile(rx - 22.0f * s, tabY, rx, tabY + tabH, 7.0f * s, m_pinnedTop ? 60 : 26, m_pinnedTop);
+                float pCx = rx - 11.0f * s, pCy = tabY + tabH * 0.5f - 1.0f * s;
+                FillAACircle(pCx, pCy - 2.0f * s, 2.5f * s, uiAlpha, m_pinnedTop ? 48 : 185, m_pinnedTop ? 209 : 190, m_pinnedTop ? 88 : 204);
+                DrawAACapsule(pCx, pCy + 0.5f * s, pCx, pCy + 5.0f * s, 0.85f * s, uiAlpha, m_pinnedTop ? 48 : 185, m_pinnedTop ? 209 : 190, m_pinnedTop ? 88 : 204);
+                AddHit(rx - 22.0f * s, tabY, rx, tabY + tabH, HIT_PIN_TOP);
+            }
         } else {
         const wchar_t* tabLabels[6] = {
             L"\u2302",
@@ -5114,34 +5558,37 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
                                 hw.ramLoadPct, 191, 90, 242, 218, 128, 255);
             }
 
-            // Row 2: Discord Mic/Deafen card + Do Not Disturb (30m / 1h / 2h / Off) card
+            // Row 2: 100% Real-Synced Mic & Discord Audio card + Do Not Disturb (30m / 1h / 2h / Off) card
             float r2Y = contentTop + tileH + gap;
             float r2H = 74.0f * s;
             float halfW = (contentW - gap) * 0.5f;
             float dX0 = leftX + pad;
             FillInnerTile(dX0, r2Y, dX0 + halfW, r2Y + r2H, 13.0f * s, 22);
-            FillAACircle(dX0 + 24.0f * s, r2Y + 24.0f * s, 14.0f * s, uiAlpha, 88, 101, 242);
-            DrawTextStr(2, dX0 + 19.0f * s, r2Y + 17.5f * s, L"D", 255, 255, 255, uiAlpha);
-            DrawTextStr(2, dX0 + 44.0f * s, r2Y + 12.0f * s, L"Discord", 245, 245, 247, uiAlpha);
-            DrawTextStr(2, dX0 + 44.0f * s, r2Y + 26.0f * s,
-                        m_discordRunning ? L"\u0417\u0430\u043f\u0443\u0449\u0435\u043d" : L"\u041d\u0435 \u0437\u0430\u043f\u0443\u0449\u0435\u043d",
-                        m_discordRunning ? 98 : 136, m_discordRunning ? 228 : 138, m_discordRunning ? 142 : 148, uiAlpha);
+            FillAACircle(dX0 + 24.0f * s, r2Y + 24.0f * s, 14.0f * s, uiAlpha, m_micMuted ? 255 : 88, m_micMuted ? 69 : 101, m_micMuted ? 58 : 242);
+            DrawTextStr(2, dX0 + 19.0f * s, r2Y + 17.5f * s, m_micMuted ? L"\u2715" : L"M", 255, 255, 255, uiAlpha);
+            DrawTextStr(2, dX0 + 44.0f * s, r2Y + 12.0f * s, L"\u0410\u0443\u0434\u0438\u043e / Discord", 245, 245, 247, uiAlpha);
+            const wchar_t* dSt = m_discordAudioFound ? L"\u0421\u0438\u043d\u0445\u0440\u043e\u043d. \u0441 Windows"
+                               : (m_discordRunning ? L"Discord: \u043d\u0435\u0442 \u0437\u0432\u0443\u043a\u0430" : L"Discord \u043d\u0435 \u0437\u0430\u043f\u0443\u0449\u0435\u043d");
+            DrawTextStr(2, dX0 + 44.0f * s, r2Y + 26.0f * s, dSt,
+                        m_discordAudioFound ? 98 : 136, m_discordAudioFound ? 228 : 138, m_discordAudioFound ? 142 : 148, uiAlpha);
             float dbW = (halfW - 26.0f * s) * 0.5f;
             float dbY = r2Y + 46.0f * s;
-            FillInnerTile(dX0 + 10.0f * s, dbY, dX0 + 10.0f * s + dbW, dbY + 20.0f * s, 10.0f * s, m_discordMuted ? 56 : 26, m_discordMuted);
-            const wchar_t* micLbl = m_discordMuted ? L"\u041c\u0438\u043a: \u0432\u044b\u043a\u043b" : L"\u041c\u0438\u043a: \u0432\u043a\u043b";
+            FillInnerTile(dX0 + 10.0f * s, dbY, dX0 + 10.0f * s + dbW, dbY + 20.0f * s, 10.0f * s, m_micMuted ? 60 : 26, m_micMuted);
+            const wchar_t* micLbl = !m_micAvailable ? L"\u041c\u0438\u043a: \u2014"
+                                  : (m_micMuted ? L"\u041c\u0438\u043a: \u0432\u044b\u043a\u043b" : L"\u041c\u0438\u043a: \u0432\u043a\u043b");
             int mlw = MeasureTextWidth(2, micLbl);
-            DrawTextStr(2, dX0 + 10.0f * s + (dbW - mlw) * 0.5f, dbY + 3.0f * s, micLbl, m_discordMuted ? 255 : 230, m_discordMuted ? 110 : 232, m_discordMuted ? 102 : 240, uiAlpha);
+            DrawTextStr(2, dX0 + 10.0f * s + (dbW - mlw) * 0.5f, dbY + 3.0f * s, micLbl, m_micMuted ? 255 : 230, m_micMuted ? 110 : 232, m_micMuted ? 102 : 240, uiAlpha);
             AddHit(dX0 + 10.0f * s, dbY, dX0 + 10.0f * s + dbW, dbY + 20.0f * s, HIT_SYS_DISCORD_MIC);
 
             float dfX = dX0 + 16.0f * s + dbW;
-            FillInnerTile(dfX, dbY, dfX + dbW, dbY + 20.0f * s, 10.0f * s, m_discordDeafened ? 56 : 26, m_discordDeafened);
-            const wchar_t* dfLbl = m_discordDeafened ? L"\u0417\u0432\u0443\u043a: \u0432\u044b\u043a\u043b" : L"\u0417\u0432\u0443\u043a: \u0432\u043a\u043b";
+            FillInnerTile(dfX, dbY, dfX + dbW, dbY + 20.0f * s, 10.0f * s, m_discordMuted ? 60 : 26, m_discordMuted);
+            const wchar_t* dfLbl = !m_discordAudioFound ? L"DS: \u2014"
+                                 : (m_discordMuted ? L"DS: \u0432\u044b\u043a\u043b" : L"DS: \u0432\u043a\u043b");
             int dlw = MeasureTextWidth(2, dfLbl);
-            DrawTextStr(2, dfX + (dbW - dlw) * 0.5f, dbY + 3.0f * s, dfLbl, m_discordDeafened ? 255 : 230, m_discordDeafened ? 110 : 232, m_discordDeafened ? 102 : 240, uiAlpha);
+            DrawTextStr(2, dfX + (dbW - dlw) * 0.5f, dbY + 3.0f * s, dfLbl, m_discordMuted ? 255 : 230, m_discordMuted ? 110 : 232, m_discordMuted ? 102 : 240, uiAlpha);
             AddHit(dfX, dbY, dfX + dbW, dbY + 20.0f * s, HIT_SYS_DISCORD_DEAF);
 
-            // Do Not Disturb card
+            // Do Not Disturb card (highlights actual active duration!)
             float dndX0 = dX0 + halfW + gap;
             bool dndOn = IsDndActive();
             FillInnerTile(dndX0, r2Y, rightX - pad, r2Y + r2H, 13.0f * s, 22);
@@ -5151,22 +5598,23 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
             wchar_t dndSt[32] = L"\u0412\u044b\u043a\u043b";
             if (dndOn) {
                 uint64_t remSec = (m_dndUntilMs - GetTickCount64()) / 1000ULL;
-                swprintf_s(dndSt, L"%llu \u043c\u0438\u043d", (remSec + 59) / 60);
+                swprintf_s(dndSt, L"%llu:%02llu", remSec / 60, remSec % 60);
             }
             DrawTextStr(2, dndX0 + 44.0f * s, r2Y + 26.0f * s, dndSt, dndOn ? 158 : 136, dndOn ? 162 : 138, dndOn ? 255 : 148, uiAlpha);
             const wchar_t* dBtns[4] = { L"30\u043c", L"1\u0447", L"2\u0447", L"\u0412\u044b\u043a\u043b" };
+            const int dVals[4] = { 30, 60, 120, 0 };
             const int dHits[4] = { HIT_SYS_DND_30, HIT_SYS_DND_60, HIT_SYS_DND_120, HIT_SYS_DND_OFF };
             float dBw = (halfW - 29.0f * s) / 4.0f;
             for (int k = 0; k < 4; ++k) {
                 float bx0 = dndX0 + 10.0f * s + k * (dBw + 3.0f * s);
-                bool hi = (k == 3 && !dndOn);
-                FillInnerTile(bx0, dbY, bx0 + dBw, dbY + 20.0f * s, 10.0f * s, hi ? 42 : 24, hi);
+                bool hi = dndOn ? (m_dndSelectedMin == dVals[k]) : (k == 3);
+                FillInnerTile(bx0, dbY, bx0 + dBw, dbY + 20.0f * s, 10.0f * s, hi ? 48 : 24, hi);
                 int kw = MeasureTextWidth(2, dBtns[k]);
-                DrawTextStr(2, bx0 + (dBw - kw) * 0.5f, dbY + 3.0f * s, dBtns[k], 228, 230, 238, uiAlpha);
+                DrawTextStr(2, bx0 + (dBw - kw) * 0.5f, dbY + 3.0f * s, dBtns[k], hi ? 255 : 210, hi ? 255 : 214, hi ? 255 : 224, uiAlpha);
                 AddHit(bx0, dbY, bx0 + dBw, dbY + 20.0f * s, dHits[k]);
             }
 
-            // Row 3: Live Mic & Camera privacy indicator + Device Batteries!
+            // Row 3: Clickable Mic & Camera privacy indicator + Clickable Device Batteries!
             float r3Y = r2Y + r2H + gap;
             float r3H = (topY + m_curH - pad) - r3Y;
             if (r3H < 44.0f * s) r3H = 44.0f * s;
@@ -5174,17 +5622,28 @@ void DynamicIsland::RenderAndPresent(const AudioTelemetry& audio, const Hardware
             DrawTextStr(2, dX0 + 10.0f * s, r3Y + 7.0f * s, L"\u041c\u0418\u041a\u0420\u041e\u0424\u041e\u041d \u0418 \u041a\u0410\u041c\u0415\u0420\u0410", 136, 138, 146, uiAlpha);
             DrawTextStr(2, dX0 + 10.0f * s, r3Y + 24.0f * s, m_privacyStatus,
                         m_privacyActive ? 255 : 220, m_privacyActive ? 159 : 222, m_privacyActive ? 10 : 230, uiAlpha, static_cast<int>(halfW - 20.0f * s));
+            AddHit(dX0, r3Y, dX0 + halfW, r3Y + r3H, HIT_SYS_PRIVACY_OPEN);
 
             FillInnerTile(dndX0, r3Y, rightX - pad, r3Y + r3H, 12.0f * s, 20);
             DrawTextStr(2, dndX0 + 10.0f * s, r3Y + 7.0f * s, L"\u0417\u0410\u0420\u042f\u0414 \u0423\u0421\u0422\u0420\u041e\u0419\u0421\u0422\u0412", 136, 138, 146, uiAlpha);
             if (m_wireless.count > 0) {
-                wchar_t dStr[64] = {};
-                swprintf_s(dStr, L"%s %d%%", m_wireless.items[0].name, m_wireless.items[0].pct);
+                wchar_t dStr[96] = {};
+                if (m_wireless.count >= 2) {
+                    swprintf_s(dStr, L"%s %d%% \u00B7 %s %d%%", m_wireless.items[0].name, m_wireless.items[0].pct, m_wireless.items[1].name, m_wireless.items[1].pct);
+                } else {
+                    swprintf_s(dStr, L"%s %d%%", m_wireless.items[0].name, m_wireless.items[0].pct);
+                }
                 uint8_t br, bg, bb; GetBatteryColor(m_wireless.items[0].pct, br, bg, bb);
                 DrawTextStr(2, dndX0 + 10.0f * s, r3Y + 24.0f * s, dStr, br, bg, bb, uiAlpha, static_cast<int>(halfW - 20.0f * s));
+            } else if (hw.hasBattery) {
+                wchar_t bStr[48] = {};
+                swprintf_s(bStr, L"\u041d\u043e\u0443\u0442\u0431\u0443\u043a: %d%%%s", hw.batteryPct, hw.acOnline ? L" \u26A1" : L"");
+                uint8_t br, bg, bb; GetBatteryColor(hw.batteryPct, br, bg, bb);
+                DrawTextStr(2, dndX0 + 10.0f * s, r3Y + 24.0f * s, bStr, br, bg, bb, uiAlpha, static_cast<int>(halfW - 20.0f * s));
             } else {
-                DrawTextStr(2, dndX0 + 10.0f * s, r3Y + 24.0f * s, L"\u041d\u0435\u0442 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432 \u0441 \u0437\u0430\u0440\u044f\u0434\u043e\u043c", 162, 164, 174, uiAlpha, static_cast<int>(halfW - 20.0f * s));
+                DrawTextStr(2, dndX0 + 10.0f * s, r3Y + 24.0f * s, L"\u041d\u0435\u0442 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432 (\u043a\u043b\u0438\u043a \u2014 \u043e\u0431\u043d.)", 162, 164, 174, uiAlpha, static_cast<int>(halfW - 20.0f * s));
             }
+            AddHit(dndX0, r3Y, rightX - pad, r3Y + r3H, HIT_SYS_BATTERY_REFRESH);
         } else if (m_activeTab == IslandTab::Music && contentW > 60.0f && contentH > 40.0f) {
             // === TAB 2: STUDIO MUSIC PLAYER + ADAPTIVE COVER GLOW + KARAOKE / 16EQ ===
             float covSz = 62.0f * s;
@@ -6158,17 +6617,51 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
 
     if (!m_enabled || m_hiddenFullscreen) return;
 
-    if (m_colorPickerArmed && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) && !m_prevOutsideLBtn) {
-        m_colorPickerArmed = false;
-        wchar_t hx[16] = {};
-        if (SampleCursorHexToClipboard(m_hwnd, hx)) {
-            wchar_t msgB[48] = {};
-            swprintf_s(msgB, L"%s \u0441\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d!", hx);
-            ShowSpeechBubble(msgB, 4.0f);
+    if (m_colorPickerArmed) {
+        bool lb = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+        if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) {
+            m_colorPickerArmed = false;
+            m_colorPickerWaitRelease = false;
+            ShowSpeechBubble(L"\u041f\u0438\u043f\u0435\u0442\u043a\u0430 \u043e\u0442\u043c\u0435\u043d\u0435\u043d\u0430", 2.0f);
+        } else if (m_colorPickerWaitRelease) {
+            if (!lb) m_colorPickerWaitRelease = false;
+        } else if (lb) {
+            m_colorPickerArmed = false;
+            wchar_t hx[16] = {};
+            if (SampleCursorHexToClipboard(m_hwnd, hx)) {
+                wchar_t msgB[48] = {};
+                swprintf_s(msgB, L"%s \u0441\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d!", hx);
+                ShowSpeechBubble(msgB, 4.0f);
+            }
+            m_prevOutsideLBtn = true;
+            m_forceRedraw = true;
+            return;
         }
-        m_prevOutsideLBtn = true;
-        m_forceRedraw = true;
-        return;
+    }
+
+    // Hover-to-expand option (real smooth 260ms dwell trigger when enabled in Notch settings)
+    if (m_hoverExpandEnabled && !m_expanded && m_hovered && !m_colorPickerArmed) {
+        m_hoverExpandAccum += dt;
+        if (m_hoverExpandAccum >= 0.26f) {
+            m_hoverExpandAccum = 0.0f;
+            m_expanded = true;
+            m_expandJustTriggered = true;
+            m_forceRedraw = true;
+        }
+    } else if (!m_hovered || m_expanded) {
+        m_hoverExpandAccum = 0.0f;
+    }
+
+    // Auto-collapse timer when mouse leaves expanded island!
+    if (m_autoCollapseSec > 0 && m_expanded && !m_hovered && !m_eqDragging && !m_volDragging && !m_citySearchMode && !m_noteEditMode) {
+        m_autoCollapseAccum += dt;
+        if (m_autoCollapseAccum >= static_cast<float>(m_autoCollapseSec)) {
+            m_autoCollapseAccum = 0.0f;
+            m_expanded = false;
+            m_forceRedraw = true;
+        }
+    } else {
+        m_autoCollapseAccum = 0.0f;
     }
 
     // Collapse cleanly when user clicks anywhere outside the Island (desktop, taskbar, or other apps)
@@ -6202,19 +6695,25 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
     m_prevOutsideLBtn = curL;
     m_prevOutsideRBtn = curR;
 
-    // Periodic lightweight scan for Discord.exe + Windows Microphone/Camera privacy indicators (every 2.5s when System open)
+    // Periodic lightweight real-state sync: Mic endpoint mute, Discord WASAPI audio session mute, Privacy ConsentStore (every 1.2s when System open)
     if (m_expanded && m_activeTab == IslandTab::Telemetry) {
         uint64_t nowPr = GetTickCount64();
-        if (nowPr - m_lastPrivacyScanMs >= 2500ULL) {
+        if (nowPr - m_lastPrivacyScanMs >= 1200ULL) {
             m_lastPrivacyScanMs = nowPr;
             m_discordRunning = IsProcessRunningW(L"Discord.exe");
+            if (m_audioPtr) {
+                m_micAvailable = m_audioPtr->GetMicState(&m_micMuted);
+                m_audioPtr->GetDiscordAudioState(&m_discordAudioFound, &m_discordMuted);
+            }
             wchar_t micApp[32] = {}, camApp[32] = {};
-            bool micOn = CheckConsentStoreActive(L"microphone", micApp, 32);
-            bool camOn = CheckConsentStoreActive(L"webcam", camApp, 32);
+            int micN = 0, camN = 0;
+            bool micOn = CheckConsentStoreActive(L"microphone", micApp, 32, &micN);
+            bool camOn = CheckConsentStoreActive(L"webcam", camApp, 32, &camN);
             m_privacyActive = (micOn || camOn);
+            m_privacyCamActive = camOn;
             if (micOn && camOn) swprintf_s(m_privacyStatus, L"\u041c\u0438\u043a: %s \u00B7 \u041a\u0430\u043c: %s", micApp, camApp);
-            else if (micOn) swprintf_s(m_privacyStatus, L"\u041c\u0438\u043a\u0440\u043e\u0444\u043e\u043d: %s", micApp);
-            else if (camOn) swprintf_s(m_privacyStatus, L"\u041a\u0430\u043c\u0435\u0440\u0430: %s", camApp);
+            else if (micOn) swprintf_s(m_privacyStatus, micN > 1 ? L"\u041c\u0438\u043a: %s (+%d)" : L"\u041c\u0438\u043a\u0440\u043e\u0444\u043e\u043d: %s", micApp, micN - 1);
+            else if (camOn) swprintf_s(m_privacyStatus, camN > 1 ? L"\u041a\u0430\u043c: %s (+%d)" : L"\u041a\u0430\u043c\u0435\u0440\u0430: %s", camApp, camN - 1);
             else lstrcpynW(m_privacyStatus, L"\u041d\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u044e\u0442\u0441\u044f", 64);
             m_forceRedraw = true;
         }
@@ -6443,8 +6942,8 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
         }
     }
 
-    // Idea 6: Low wireless device battery alert (< 20%)
-    if (m_lowBatteryAlert && m_wireless.count > 0) {
+    // Idea 6: Low wireless device battery alert (< 20%) — suppressed during DND
+    if (m_lowBatteryAlert && !IsDndActive() && m_wireless.count > 0) {
         for (int i = 0; i < m_wireless.count && i < 4; ++i) {
             int pct = m_wireless.items[i].pct;
             if (pct > 0 && pct <= 20) {
@@ -6462,8 +6961,8 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
         }
     }
 
-    // Idea 7: Gentle Break Reminder ("Пора размяться и попить воды!")
-    if (m_breakReminderEnabled && m_breakReminderMin >= 15) {
+    // Idea 7: Gentle Break Reminder ("Пора размяться и попить воды!") — suppressed during DND
+    if (m_breakReminderEnabled && !IsDndActive() && m_breakReminderMin >= 15) {
         m_breakElapsedSec += dt;
         if (m_breakElapsedSec >= static_cast<float>(m_breakReminderMin * 60)) {
             m_breakElapsedSec = 0.0f;
@@ -6473,8 +6972,8 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
         }
     }
 
-    // Idea 12: Spontaneous Chibi speech bubble when CPU runs hot
-    if (m_chibiSpeechBubbles && m_hotCpuCooldown <= 0.0f && hw.cpuTempC >= 78.0f) {
+    // Idea 12: Spontaneous Chibi speech bubble when CPU runs hot — suppressed during DND
+    if (m_chibiSpeechBubbles && !IsDndActive() && m_hotCpuCooldown <= 0.0f && hw.cpuTempC >= 78.0f) {
         m_hotCpuCooldown = 90.0f;
         ShowSpeechBubble(L"\u041e\u0433\u043e, CPU \u0433\u043e\u0440\u044f\u0447\u0438\u0439!", 4.5f);
     }
@@ -6525,12 +7024,18 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
     float hoverTarget = m_hovered ? 1.0f : 0.0f;
     m_hoverT += (hoverTarget - m_hoverT) * ClampFloat(dt * 14.0f, 0.0f, 1.0f);
 
-    // Sleek slim collapsed sizing (compact DekStyle notch, smooth 60 FPS animations!)
+    // Sleek slim collapsed sizing (compact DekStyle notch with 3 heights & 3 widths, smooth 60 FPS animations!)
+    float notchHBase = (m_notchSize == 0) ? 26.0f : (m_notchSize == 2 ? 36.0f : 30.0f);
+    float notchHMus  = (m_notchSize == 0) ? 34.0f : (m_notchSize == 2 ? 44.0f : 38.0f);
+    float wDelta = (m_notchWidthPreset == 0) ? -28.0f : (m_notchWidthPreset == 2 ? 48.0f : 0.0f);
+    float extraInfoW = (m_notchShowSeconds ? 24.0f : 0.0f) + (m_notchShowDate ? 42.0f : 0.0f) +
+                       (m_notchShowWeatherMini && m_weather.hasData ? 28.0f : 0.0f) +
+                       (m_notchShowSysMini ? 32.0f : 0.0f);
     float collapsedW = m_notchMode
-        ? ((m_hasMedia && m_isPlaying && m_showLyricsOnPill) ? 324.0f : 216.0f)
-        : ((m_hasMedia && m_isPlaying && m_showLyricsOnPill) ? 312.0f : 188.0f);
+        ? ((m_hasMedia && m_isPlaying && m_showLyricsOnPill) ? (324.0f + wDelta) : (208.0f + wDelta + extraInfoW))
+        : ((m_hasMedia && m_isPlaying && m_showLyricsOnPill) ? (312.0f + wDelta) : (184.0f + wDelta + extraInfoW));
     float collapsedH = m_notchMode
-        ? ((m_hasMedia && m_isPlaying && m_showLyricsOnPill) ? 38.0f : 30.0f)
+        ? ((m_hasMedia && m_isPlaying && m_showLyricsOnPill) ? notchHMus : notchHBase)
         : ((m_hasMedia && m_isPlaying && m_showLyricsOnPill) ? 44.0f : 38.0f);
     float expH = 264.0f;
     switch (m_activeTab) {
