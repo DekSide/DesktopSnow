@@ -10,6 +10,8 @@
 #include "device_battery.h"
 #include "global_t9.h"
 #include "settings_wnd.h"
+#include "win_theme.h"
+#include "desktop_widgets.h"
 #include "dynamic_island.h"
 #include <shellapi.h>
 #include <shlobj.h>
@@ -135,6 +137,7 @@ struct AppState {
     ds::AppSettings settings = {};
     ds::WindowTracker tracker;
     ds::SnowSim sim;
+    ds::DesktopWidgets widgets;
     ds::Renderer renderer;
     ds::AudioMonitor audio;
     ds::HwMonitor hw;
@@ -263,6 +266,34 @@ void LoadSettings(ds::AppSettings& s) {
     s.notchShowDndBadge = readDword(L"NotchShowDndBadge", 1) != 0;
     s.hoverExpandEnabled = readDword(L"HoverExpandEnabled", 0) != 0;
     s.useClassicFigurines = readDword(L"UseClassicFigurines", 0) != 0;
+    s.winAccentPreset = ds::ClampInt(static_cast<int>(readDword(L"WinAccentPreset", 0)), 0, ds::kWinAccentCount - 1);
+    s.wallDarkMode = readDword(L"WallDarkMode", 1) != 0;
+    s.wallAutoSeason = readDword(L"WallAutoSeason", 0) != 0;
+    s.wallCurrentIdx = static_cast<int>(readDword(L"WallCurrentIdx", 0xFFFFFFFFu));
+    readStr(L"OrigWallpaperPath", s.origWallpaperPath, MAX_PATH);
+    s.widgetsEnabled = readDword(L"WidgetsEnabled", 0) != 0;
+    s.widgetsLocked = readDword(L"WidgetsLocked", 0) != 0;
+    s.widgetMask = readDword(L"WidgetMask", 0x0FFFu);
+    s.widgetMaterial = ds::ClampInt(static_cast<int>(readDword(L"WidgetMaterial", 0)), 0, 7);
+    s.widgetShadow = ds::ClampInt(static_cast<int>(readDword(L"WidgetShadow", 1)), 0, 2);
+    s.widgetBorder = ds::ClampInt(static_cast<int>(readDword(L"WidgetBorder", 1)), 0, 2);
+    s.widgetSizePct = ds::ClampInt(static_cast<int>(readDword(L"WidgetSizePct", 100)), 80, 125);
+    s.widgetOpacityPct = ds::ClampInt(static_cast<int>(readDword(L"WidgetOpacityPct", 88)), 35, 100);
+    s.widgetCornerStyle = ds::ClampInt(static_cast<int>(readDword(L"WidgetCornerStyle", 1)), 0, 2);
+    s.widgetAccentPreset = ds::ClampInt(static_cast<int>(readDword(L"WidgetAccentPreset", 0)), 0, 5);
+    s.widgetFontStyle = ds::ClampInt(static_cast<int>(readDword(L"WidgetFontStyle", 0)), 0, 3);
+    s.widgetClock24h = readDword(L"WidgetClock24h", 1) != 0;
+    s.widgetShowSeconds = readDword(L"WidgetShowSeconds", 1) != 0;
+    s.widgetShowDate = readDword(L"WidgetShowDate", 1) != 0;
+    s.widgetShowCity = readDword(L"WidgetShowCity", 1) != 0;
+    s.widgetShowWeatherExtra = readDword(L"WidgetShowWeatherExtra", 1) != 0;
+    s.widgetEqStyle = ds::ClampInt(static_cast<int>(readDword(L"WidgetEqStyle", 0)), 0, 2);
+    s.widgetDotStyle = ds::ClampInt(static_cast<int>(readDword(L"WidgetDotStyle", 0)), 0, 2);
+    s.widgetPaddingMode = ds::ClampInt(static_cast<int>(readDword(L"WidgetPaddingMode", 1)), 0, 2);
+    s.widgetShowHeader = readDword(L"WidgetShowHeader", 1) != 0;
+    s.widgetShowBorderShine = readDword(L"WidgetShowBorderShine", 1) != 0;
+    s.desktopLyricsEnabled = readDword(L"DesktopLyricsEnabled", 0) != 0;
+    s.desktopLyricsSize = ds::ClampInt(static_cast<int>(readDword(L"DesktopLyricsSize", 1)), 0, 2);
     s.profile = static_cast<ds::AppProfile>(ds::ClampInt(static_cast<int>(readDword(L"Profile", 0)), 0, 3));
     s.weatherOverride = static_cast<ds::WeatherOverride>(ds::ClampInt(static_cast<int>(readDword(L"WeatherOverride", 0)), 0, ds::kWeatherOverrideCount - 1));
     s.lyricOffsetMs = ds::ClampInt(static_cast<int>(readDword(L"LyricOffsetMs", 3000)) - 3000, -3000, 3000);
@@ -357,6 +388,34 @@ void SaveSettings(const ds::AppSettings& s) {
     writeDword(L"NotchShowDndBadge", s.notchShowDndBadge ? 1u : 0u);
     writeDword(L"HoverExpandEnabled", s.hoverExpandEnabled ? 1u : 0u);
     writeDword(L"UseClassicFigurines", s.useClassicFigurines ? 1u : 0u);
+    writeDword(L"WinAccentPreset", static_cast<DWORD>(ds::ClampInt(s.winAccentPreset, 0, ds::kWinAccentCount - 1)));
+    writeDword(L"WallDarkMode", s.wallDarkMode ? 1u : 0u);
+    writeDword(L"WallAutoSeason", s.wallAutoSeason ? 1u : 0u);
+    writeDword(L"WallCurrentIdx", static_cast<DWORD>(s.wallCurrentIdx));
+    writeStr(L"OrigWallpaperPath", s.origWallpaperPath);
+    writeDword(L"WidgetsEnabled", s.widgetsEnabled ? 1u : 0u);
+    writeDword(L"WidgetsLocked", s.widgetsLocked ? 1u : 0u);
+    writeDword(L"WidgetMask", s.widgetMask);
+    writeDword(L"WidgetMaterial", static_cast<DWORD>(ds::ClampInt(s.widgetMaterial, 0, 7)));
+    writeDword(L"WidgetShadow", static_cast<DWORD>(ds::ClampInt(s.widgetShadow, 0, 2)));
+    writeDword(L"WidgetBorder", static_cast<DWORD>(ds::ClampInt(s.widgetBorder, 0, 2)));
+    writeDword(L"WidgetSizePct", static_cast<DWORD>(ds::ClampInt(s.widgetSizePct, 80, 125)));
+    writeDword(L"WidgetOpacityPct", static_cast<DWORD>(ds::ClampInt(s.widgetOpacityPct, 35, 100)));
+    writeDword(L"WidgetCornerStyle", static_cast<DWORD>(ds::ClampInt(s.widgetCornerStyle, 0, 2)));
+    writeDword(L"WidgetAccentPreset", static_cast<DWORD>(ds::ClampInt(s.widgetAccentPreset, 0, 5)));
+    writeDword(L"WidgetFontStyle", static_cast<DWORD>(ds::ClampInt(s.widgetFontStyle, 0, 3)));
+    writeDword(L"WidgetClock24h", s.widgetClock24h ? 1u : 0u);
+    writeDword(L"WidgetShowSeconds", s.widgetShowSeconds ? 1u : 0u);
+    writeDword(L"WidgetShowDate", s.widgetShowDate ? 1u : 0u);
+    writeDword(L"WidgetShowCity", s.widgetShowCity ? 1u : 0u);
+    writeDword(L"WidgetShowWeatherExtra", s.widgetShowWeatherExtra ? 1u : 0u);
+    writeDword(L"WidgetEqStyle", static_cast<DWORD>(ds::ClampInt(s.widgetEqStyle, 0, 2)));
+    writeDword(L"WidgetDotStyle", static_cast<DWORD>(ds::ClampInt(s.widgetDotStyle, 0, 2)));
+    writeDword(L"WidgetPaddingMode", static_cast<DWORD>(ds::ClampInt(s.widgetPaddingMode, 0, 2)));
+    writeDword(L"WidgetShowHeader", s.widgetShowHeader ? 1u : 0u);
+    writeDword(L"WidgetShowBorderShine", s.widgetShowBorderShine ? 1u : 0u);
+    writeDword(L"DesktopLyricsEnabled", s.desktopLyricsEnabled ? 1u : 0u);
+    writeDword(L"DesktopLyricsSize", static_cast<DWORD>(ds::ClampInt(s.desktopLyricsSize, 0, 2)));
     writeDword(L"Profile", static_cast<DWORD>(s.profile));
     writeDword(L"WeatherOverride", static_cast<DWORD>(s.weatherOverride));
     writeDword(L"LyricOffsetMs", static_cast<DWORD>(ds::ClampInt(s.lyricOffsetMs, -3000, 3000) + 3000));
@@ -549,6 +608,34 @@ void SyncSettingsUi(AppState& app) {
     app.settingsWnd.Sync(app.settings, app.island.IsPerched(), IsAutostartEnabled());
 }
 
+void ApplyWidgetConfig(AppState& app) {
+    ds::WidgetStyleOptions wo = {};
+    wo.widgetsOn        = app.settings.widgetsEnabled;
+    wo.locked           = app.settings.widgetsLocked;
+    wo.mask             = app.settings.widgetMask;
+    wo.material         = app.settings.widgetMaterial;
+    wo.shadow           = app.settings.widgetShadow;
+    wo.border           = app.settings.widgetBorder;
+    wo.sizePct          = app.settings.widgetSizePct;
+    wo.opacityPct       = app.settings.widgetOpacityPct;
+    wo.cornerStyle      = app.settings.widgetCornerStyle;
+    wo.accentPreset     = app.settings.widgetAccentPreset;
+    wo.fontStyle        = app.settings.widgetFontStyle;
+    wo.clock24h         = app.settings.widgetClock24h;
+    wo.showSeconds      = app.settings.widgetShowSeconds;
+    wo.showDate         = app.settings.widgetShowDate;
+    wo.showCity         = app.settings.widgetShowCity;
+    wo.showWeatherExtra = app.settings.widgetShowWeatherExtra;
+    wo.eqStyle          = app.settings.widgetEqStyle;
+    wo.dotStyle         = app.settings.widgetDotStyle;
+    wo.paddingMode      = app.settings.widgetPaddingMode;
+    wo.showHeader       = app.settings.widgetShowHeader;
+    wo.showBorderShine  = app.settings.widgetShowBorderShine;
+    wo.desktopLyricsOn  = app.settings.desktopLyricsEnabled;
+    wo.desktopLyricsSize = app.settings.desktopLyricsSize;
+    app.widgets.Configure(wo);
+}
+
 void SyncIslandExtra(AppState& app) {
     SYSTEMTIME st = {};
     GetLocalTime(&st);
@@ -578,6 +665,7 @@ void SyncIslandExtra(AppState& app) {
                                 app.settings.notchShowCapsDot, app.settings.notchChargeGlow,
                                 app.settings.autoCollapseSec, app.settings.scrollAction);
     app.sim.SetUseClassicFigurines(app.settings.useClassicFigurines);
+    ApplyWidgetConfig(app);
     app.island.SetCompanionMinutes(app.settings.chibiCompanionMinutes);
     app.island.SetFocusStats(app.settings.focusTodayCycles, app.settings.focusTodayMinutes);
     if (app.settings.usdRubRate > 1.0f) {
@@ -903,6 +991,17 @@ void HandleSettingsAction(void* ctx, ds::SettingsAction act, int val) {
         SaveSettings(app.settings);
         app.sim.OnSeasonChanged(app.settings.season);
         app.island.SetSeason(app.settings.season);
+        if (app.settings.wallAutoSeason) {
+            ds::WinTheme::SaveOriginalWallpaperIfEmpty(app.settings.origWallpaperPath, MAX_PATH);
+            int wIdx = ds::WinTheme::GetSeasonWallpaperIdx(app.settings.season);
+            wchar_t saved[MAX_PATH] = {};
+            if (ds::WinTheme::GenerateAndApplyWallpaper(wIdx, app.settings.wallDarkMode,
+                                                        GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
+                                                        app.settings.origWallpaperPath, saved, MAX_PATH)) {
+                app.settings.wallCurrentIdx = wIdx;
+                SaveSettings(app.settings);
+            }
+        }
         break;
     case ds::SettingsAction::SetDensity:
         app.settings.density = static_cast<ds::SnowDensity>(val);
@@ -1114,6 +1213,221 @@ void HandleSettingsAction(void* ctx, ds::SettingsAction act, int val) {
         app.settings.companionTabMode = ds::ClampInt(val, 0, 1);
         SaveSettings(app.settings);
         break;
+    case ds::SettingsAction::WinApplyIosPreset:
+        ds::WinTheme::ApplyIosLiquidGlassPreset();
+        app.settings.winAccentPreset = 0;
+        SaveSettings(app.settings);
+        app.island.ShowSpeechBubble(L"iOS Liquid Glass \u043f\u0440\u0438\u043c\u0435\u043d\u0451\u043d!", 3.0f);
+        break;
+    case ds::SettingsAction::WinResetDefaults:
+        ds::WinTheme::ResetWindowsDefaults();
+        SaveSettings(app.settings);
+        app.island.ShowSpeechBubble(L"\u0421\u0442\u0430\u043d\u0434\u0430\u0440\u0442 Windows \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d", 2.8f);
+        break;
+    case ds::SettingsAction::WinSetTaskbarGlass:
+        break;
+    case ds::SettingsAction::WinOpenWindhawk:
+        ds::WinTheme::OpenWindhawk();
+        break;
+    case ds::SettingsAction::WinCopyWindhawkGuide:
+        if (ds::WinTheme::CopyLiquidGlassPresetGuide()) {
+            app.settingsWnd.SetUpdateStatus(L"\u041f\u0440\u0435\u0441\u0435\u0442 Liquid Glass \u0441\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d \u0432 \u0431\u0443\u0444\u0435\u0440 \u0438 \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d!");
+        }
+        break;
+    case ds::SettingsAction::WinToggleTransparency:
+        ds::WinTheme::SetTransparency(!ds::WinTheme::ReadState().transparencyOn);
+        break;
+    case ds::SettingsAction::WinToggleAppsDark:
+        ds::WinTheme::SetAppsDarkTheme(!ds::WinTheme::ReadState().appsDark);
+        break;
+    case ds::SettingsAction::WinToggleSystemDark:
+        ds::WinTheme::SetSystemDarkTheme(!ds::WinTheme::ReadState().systemDark);
+        break;
+    case ds::SettingsAction::WinToggleTitlebarAccent:
+        ds::WinTheme::SetTitlebarAccent(!ds::WinTheme::ReadState().titlebarAccent);
+        break;
+    case ds::SettingsAction::WinSetAccentPreset:
+        app.settings.winAccentPreset = ds::ClampInt(val, 0, ds::kWinAccentCount - 1);
+        ds::WinTheme::SetAccentPreset(app.settings.winAccentPreset);
+        SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::WinToggleTaskbarCenter:
+        ds::WinTheme::SetTaskbarCenter(!ds::WinTheme::ReadState().taskbarCenter);
+        break;
+    case ds::SettingsAction::WinToggleTaskbarAutoHide:
+        ds::WinTheme::SetTaskbarAutoHide(!ds::WinTheme::ReadState().taskbarAutoHide);
+        break;
+    case ds::SettingsAction::WinToggleTaskbarMinimal:
+        ds::WinTheme::SetTaskbarMinimal(!ds::WinTheme::ReadState().taskbarMinimal);
+        app.island.ShowSpeechBubble(L"\u0414\u043b\u044f \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f \u043f\u0430\u043d\u0435\u043b\u0438: \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0435 \u041f\u0440\u043e\u0432\u043e\u0434\u043d\u0438\u043a", 3.4f);
+        break;
+    case ds::SettingsAction::WinToggleAnimations:
+        ds::WinTheme::SetWindowAnimations(!ds::WinTheme::ReadState().winAnimations);
+        break;
+    case ds::SettingsAction::WinToggleFastMenus:
+        ds::WinTheme::SetFastMenus(!ds::WinTheme::ReadState().fastMenus);
+        break;
+    case ds::SettingsAction::WinRestartExplorer:
+        ds::WinTheme::RestartExplorer();
+        break;
+    case ds::SettingsAction::WinOpenColorsSettings:
+        ds::WinTheme::OpenPersonalizationSettings(0);
+        break;
+    case ds::SettingsAction::WallApply: {
+        int idx = ds::ClampInt(val, 0, ds::kMacWallpaperCount - 1);
+        ds::WinTheme::SaveOriginalWallpaperIfEmpty(app.settings.origWallpaperPath, MAX_PATH);
+        int sw = GetSystemMetrics(SM_CXSCREEN);
+        int sh = GetSystemMetrics(SM_CYSCREEN);
+        wchar_t saved[MAX_PATH] = {};
+        app.settingsWnd.SetUpdateStatus(L"\u0413\u0435\u043d\u0435\u0440\u0438\u0440\u0443\u044e HD-\u043e\u0431\u043e\u0438...");
+        if (ds::WinTheme::GenerateAndApplyWallpaper(idx, app.settings.wallDarkMode, sw, sh,
+                                                    app.settings.origWallpaperPath, saved, MAX_PATH)) {
+            app.settings.wallCurrentIdx = idx;
+            SaveSettings(app.settings);
+            wchar_t okMsg[96] = {};
+            swprintf_s(okMsg, L"\u0423\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b \u043e\u0431\u043e\u0438: %s", ds::WinTheme::GetWallpaperName(idx));
+            app.settingsWnd.SetUpdateStatus(okMsg);
+            app.island.ShowSpeechBubble(okMsg, 2.8f);
+        } else {
+            app.settingsWnd.SetUpdateStatus(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u043e\u0431\u043e\u0438.");
+        }
+        break;
+    }
+    case ds::SettingsAction::WallToggleDarkMode:
+        app.settings.wallDarkMode = (val != 0);
+        SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::WallToggleAutoSeason:
+        app.settings.wallAutoSeason = !app.settings.wallAutoSeason;
+        SaveSettings(app.settings);
+        if (app.settings.wallAutoSeason) {
+            ds::WinTheme::SaveOriginalWallpaperIfEmpty(app.settings.origWallpaperPath, MAX_PATH);
+            int idx = ds::WinTheme::GetSeasonWallpaperIdx(app.settings.season);
+            wchar_t saved[MAX_PATH] = {};
+            if (ds::WinTheme::GenerateAndApplyWallpaper(idx, app.settings.wallDarkMode,
+                                                        GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
+                                                        app.settings.origWallpaperPath, saved, MAX_PATH)) {
+                app.settings.wallCurrentIdx = idx;
+                SaveSettings(app.settings);
+            }
+        }
+        break;
+    case ds::SettingsAction::WallRestoreOriginal:
+        if (ds::WinTheme::RestoreWallpaper(app.settings.origWallpaperPath)) {
+            app.settings.wallCurrentIdx = -1;
+            SaveSettings(app.settings);
+            app.settingsWnd.SetUpdateStatus(L"\u041f\u0440\u0435\u0436\u043d\u0438\u0435 \u043e\u0431\u043e\u0438 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b.");
+        } else {
+            app.settingsWnd.SetUpdateStatus(L"\u0420\u0435\u0437\u0435\u0440\u0432\u043d\u044b\u0439 \u043f\u0443\u0442\u044c \u043e\u0431\u043e\u0435\u0432 \u043f\u0443\u0441\u0442.");
+        }
+        break;
+    case ds::SettingsAction::WallOpenFolder:
+        ds::WinTheme::OpenWallpapersFolder();
+        break;
+    case ds::SettingsAction::ToggleWidgets:
+        app.settings.widgetsEnabled = !app.settings.widgetsEnabled;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleWidgetsLock:
+        app.settings.widgetsLocked = !app.settings.widgetsLocked;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        app.island.ShowSpeechBubble(app.settings.widgetsLocked
+            ? L"\u041f\u043e\u0437\u0438\u0446\u0438\u0438 \u0432\u0438\u0434\u0436\u0435\u0442\u043e\u0432 \u0437\u0430\u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u0430\u043d\u044b"
+            : L"\u0412\u0438\u0434\u0436\u0435\u0442\u044b \u0440\u0430\u0437\u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u0430\u043d\u044b", 2.2f);
+        break;
+    case ds::SettingsAction::ToggleWidgetItem:
+        app.settings.widgetMask ^= (1u << ds::ClampInt(val, 0, ds::kWidgetCount - 1));
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::WidgetsEnableAll:
+        app.settings.widgetMask = (val != 0) ? ((1u << ds::kWidgetCount) - 1u) : 0u;
+        if (val != 0) app.settings.widgetsEnabled = true;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::WidgetsResetPos:
+        app.widgets.ResetPositions();
+        app.island.ShowSpeechBubble(L"\u041f\u043e\u0437\u0438\u0446\u0438\u0438 \u0441\u0431\u0440\u043e\u0448\u0435\u043d\u044b", 2.0f);
+        break;
+    case ds::SettingsAction::SetWidgetMaterial:
+        app.settings.widgetMaterial = ds::ClampInt(val, 0, 7);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetShadow:
+        app.settings.widgetShadow = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetBorder:
+        app.settings.widgetBorder = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetSize:
+        app.settings.widgetSizePct = ds::ClampInt(val, 80, 125);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetOpacity:
+        app.settings.widgetOpacityPct = ds::ClampInt(val, 35, 100);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetCorner:
+        app.settings.widgetCornerStyle = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetAccent:
+        app.settings.widgetAccentPreset = ds::ClampInt(val, 0, 5);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetFontStyle:
+        app.settings.widgetFontStyle = ds::ClampInt(val, 0, 3);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleWidgetClock24h:
+        app.settings.widgetClock24h = !app.settings.widgetClock24h;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleWidgetSeconds:
+        app.settings.widgetShowSeconds = !app.settings.widgetShowSeconds;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleWidgetDate:
+        app.settings.widgetShowDate = !app.settings.widgetShowDate;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleWidgetCity:
+        app.settings.widgetShowCity = !app.settings.widgetShowCity;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleWidgetWeatherExtra:
+        app.settings.widgetShowWeatherExtra = !app.settings.widgetShowWeatherExtra;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetEqStyle:
+        app.settings.widgetEqStyle = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetDotStyle:
+        app.settings.widgetDotStyle = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetWidgetPaddingMode:
+        app.settings.widgetPaddingMode = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleWidgetHeader:
+        app.settings.widgetShowHeader = !app.settings.widgetShowHeader;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleWidgetBorderShine:
+        app.settings.widgetShowBorderShine = !app.settings.widgetShowBorderShine;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::ToggleDesktopLyrics:
+        app.settings.desktopLyricsEnabled = !app.settings.desktopLyricsEnabled;
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
+    case ds::SettingsAction::SetDesktopLyricsSize:
+        app.settings.desktopLyricsSize = ds::ClampInt(val, 0, 2);
+        SyncIslandExtra(app); SaveSettings(app.settings);
+        break;
     case ds::SettingsAction::ToggleNotchBattery:
         app.settings.notchShowBattery = !app.settings.notchShowBattery;
         SyncIslandExtra(app); SaveSettings(app.settings);
@@ -1141,6 +1455,7 @@ void HandleSettingsAction(void* ctx, ds::SettingsAction act, int val) {
     case ds::SettingsAction::ToggleClassicFigurines:
         app.settings.useClassicFigurines = !app.settings.useClassicFigurines;
         app.sim.SetUseClassicFigurines(app.settings.useClassicFigurines);
+        ApplyWidgetConfig(app);
         SaveSettings(app.settings);
         app.island.ShowSpeechBubble(app.settings.useClassicFigurines
             ? L"\u041a\u043b\u0430\u0441\u0441\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u0444\u0438\u0433\u0443\u0440\u043a\u0438!"
@@ -2091,6 +2406,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
     app.sim.Init(app.tracker.ScreenWidth(), app.tracker.ScreenHeight(), app.tracker.GroundY(), app.tracker.DpiScale());
     app.sim.SetActiveChibi(app.settings.chibi);
     app.sim.OnSeasonChanged(app.settings.season);
+    app.widgets.Init(hInstance, app.tracker.MonitorLeft(), app.tracker.MonitorTop(),
+                     app.tracker.ScreenWidth(), app.tracker.ScreenHeight(), app.tracker.DpiScale(),
+                     [](void* ctx, int act) { static_cast<AppState*>(ctx)->island.ControlMedia(act); }, &app);
+    SyncIslandExtra(app);
 
     app.tracker.Update(GetTickCount64(), app.settings.snowOverMaximized, app.settings.hideInFullscreen);
     ds::IslandUiCommand initCmd = {};
@@ -2122,8 +2441,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
     while (!app.quitRequested) {
         bool snowActive = !app.settings.paused && !app.hiddenByFullscreen;
         bool islandActive = app.settings.islandEnabled && !app.hiddenByFullscreen;
+        bool widgetsActive = app.widgets.HasAnyActive() && !app.hiddenByFullscreen;
 
-        if (!snowActive && !islandActive && !app.hiddenByFullscreen) {
+        if (!snowActive && !islandActive && !widgetsActive && !app.hiddenByFullscreen) {
             if (hTimer) CancelWaitableTimer(hTimer);
             MsgWaitForMultipleObjectsEx(0, nullptr, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         } else {
@@ -2154,7 +2474,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
         }
         if (app.quitRequested) break;
 
-        if (app.settings.paused && !app.settings.islandEnabled) {
+        if (app.settings.paused && !app.settings.islandEnabled && !app.widgets.HasAnyActive()) {
             continue;
         }
 
@@ -2257,18 +2577,25 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
         }
         app.island.UpdatePerchTarget(app.tracker.Windows(), app.tracker.WindowCount());
 
+        // Track whether any active surface needs real-time CPU/GPU/RAM/Battery telemetry
+        bool widgetsNeedHw = app.settings.widgetsEnabled && !app.hiddenByFullscreen &&
+                             ((app.settings.widgetMask & ((1u << ds::W_TELEMETRY) | (1u << ds::W_BATTERY))) != 0);
+        bool islandNeedsHw = app.settings.islandEnabled &&
+                             ((app.island.IsExpanded() && app.island.ActiveTab() == ds::IslandTab::Telemetry) ||
+                              (app.settings.notchMode && app.settings.notchShowSysMini));
+        if (forceImmediate) {
+            app.hw.Update(nowMs, 0, true);
+            app.battery.RequestRefresh();
+        } else if (widgetsNeedHw || islandNeedsHw) {
+            app.hw.Update(nowMs, 850, true);
+        } else if (app.settings.islandEnabled) {
+            // Thermal-only fast check when collapsed and telemetry widget is off
+            app.hw.Update(nowMs, 5000, false);
+        }
+
         // Island runs up to 60 FPS whenever animating, near cursor, expanded, perched, or music/timer is playing
         if (app.settings.islandEnabled) {
             app.audio.Update(dt);
-            if (forceImmediate) {
-                app.hw.Update(nowMs, 0, true);
-                app.battery.RequestRefresh();
-            } else if (app.island.IsExpanded() && app.island.ActiveTab() == ds::IslandTab::Telemetry) {
-                app.hw.Update(nowMs, 900, true);
-            } else {
-                // Thermal-only fast check when collapsed (skips RAM/battery/PDH OS telemetry)
-                app.hw.Update(nowMs, 5000, false);
-            }
             ds::IslandUiCommand uiCmd = {};
             app.island.Update(dt, app.audio.Telemetry(), app.hw.Telemetry(),
                               app.media, app.weather, false, &uiCmd, &app.audio, &app.battery);
@@ -2414,9 +2741,20 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
             }
         }
 
-        // Schedule next tick: 60 Hz when Island needs fast motion, targetFps when snow active, 12 Hz calm idle
+        // Schedule next tick: 60 Hz when Island needs fast motion, targetFps when snow active, 20 Hz widgets, 12 Hz calm idle
+        if (app.widgets.HasAnyActive()) {
+            ds::DesktopWidgetFeed wf = {};
+            app.island.GetDesktopLyrics(wf.prev2, wf.prev1, wf.cur, wf.next1, wf.next2, 128,
+                                        &wf.playing, &wf.hasLrc, wf.title, wf.artist,
+                                        &wf.posMs, &wf.durMs, &wf.cover56);
+            app.weather.CopyWeather(&wf.weather);
+            wf.usdRub = app.settings.usdRubRate;
+            wf.usdRubPrev = app.settings.usdRubPrevRate;
+            wf.dndActive = app.island.IsDndActive();
+            app.widgets.Update(dt, app.audio.Telemetry(), app.hw.Telemetry(), wf, app.hiddenByFullscreen);
+        }
         bool islandNeeds60 = app.settings.islandEnabled && app.island.NeedsFastFrame(app.audio.Telemetry());
-        int masterHz = islandNeeds60 ? 60 : (!app.settings.paused ? app.settings.targetFps : 12);
+        int masterHz = islandNeeds60 ? 60 : (!app.settings.paused ? app.settings.targetFps : (app.widgets.HasAnyActive() ? 20 : 12));
         nextFrameTick.QuadPart = nowTick.QuadPart + (qpcFreq.QuadPart / masterHz);
     }
 
@@ -2424,6 +2762,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
     RemoveTrayIcon(app);
     if (app.hTrayIcon) DestroyIcon(app.hTrayIcon);
     app.settingsWnd.Close();
+    app.widgets.Shutdown();
+    ds::WinTheme::ReleaseWallpaperCache();
     app.globalT9.Shutdown();
     app.battery.Shutdown();
     app.island.Shutdown();

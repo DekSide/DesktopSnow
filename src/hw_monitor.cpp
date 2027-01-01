@@ -368,7 +368,7 @@ void HwMonitor::InitPdhFallback() {
     }
 
     fnAdd(m_pdhQuery, L"\\Thermal Zone Information(*)\\Temperature", 0, &m_pdhThermal);
-    if (m_adlAdapterIdx < 0 && !m_nvmlDevice) {
+    if (m_data.gpuLoadPct < 0.0f) {
         fnAdd(m_pdhQuery, L"\\GPU Engine(*)\\Utilization Percentage", 0, &m_pdhGpu);
     }
     reinterpret_cast<FnPdhCollectQueryData>(m_fnPdhCollect)(m_pdhQuery);
@@ -414,7 +414,7 @@ void HwMonitor::PollPdhFallback() {
     if (m_pdhGpu && m_data.gpuLoadPct < 0.0f) {
         DWORD bufSize = 0, itemCount = 0;
         fnArr(m_pdhGpu, kPdhFmtDouble, &bufSize, &itemCount, nullptr);
-        if (bufSize > 0 && bufSize < 262144) {
+        if (bufSize > 0 && bufSize < 524288) {
             if (bufSize > m_pdhScratchCap) {
                 HANDLE h = GetProcessHeap();
                 if (m_pdhScratch) HeapFree(h, 0, m_pdhScratch);
@@ -424,13 +424,19 @@ void HwMonitor::PollPdhFallback() {
             if (m_pdhScratch) {
                 auto* items = reinterpret_cast<PdhFmtCounterValueItemW*>(m_pdhScratch);
                 if (fnArr(m_pdhGpu, kPdhFmtDouble, &bufSize, &itemCount, items) == 0) {
+                    double sum3d = 0.0;
                     double maxEng = 0.0;
                     for (DWORD i = 0; i < itemCount; ++i) {
-                        if (items[i].FmtValue.CStatus == 0 && items[i].FmtValue.doubleValue > maxEng) {
-                            maxEng = items[i].FmtValue.doubleValue;
+                        if (items[i].FmtValue.CStatus == 0 && items[i].FmtValue.doubleValue > 0.0) {
+                            double v = items[i].FmtValue.doubleValue;
+                            if (v > maxEng) maxEng = v;
+                            if (items[i].szName && wcsstr(items[i].szName, L"engtype_3D") != nullptr) {
+                                sum3d += v;
+                            }
                         }
                     }
-                    m_data.gpuLoadPct = ClampFloat(static_cast<float>(maxEng), 0.0f, 100.0f);
+                    double pick = sum3d > maxEng ? sum3d : maxEng;
+                    m_data.gpuLoadPct = ClampFloat(static_cast<float>(pick), 0.0f, 100.0f);
                 }
             }
         }

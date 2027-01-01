@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "chibi_engine.h"
 #include <math.h>
 #include <string.h>
 #include <wincodec.h>
@@ -85,6 +86,93 @@ void FreePropSprites() {
         g_propSprites[i].tried = false;
         g_propSprites[i].ok = false;
     }
+}
+
+void BlitChibiEventSprite(uint32_t* dstPixels, int dstW, int dstH, ChibiType type,
+                          float cx, float cy, float drawSz, float rotRad, bool flipX,
+                          uint8_t globalAlpha, const SnowSim& sim, bool checkClip,
+                          int* outX0, int* outY0, int* outX1, int* outY1, bool* outAny) {
+    if (!dstPixels || drawSz <= 1.0f || globalAlpha == 0) return;
+    int srcSz = 0;
+    const uint32_t* src = ChibiEngine::GetSpritePixels(type, &srcSz);
+    if (!src || srcSz < 2) return;
+
+    float half = drawSz * 0.5f;
+    float boundR = half * (fabsf(rotRad) > 0.01f ? 1.42f : 1.02f);
+    if (cx + boundR <= 0.0f || cx - boundR >= static_cast<float>(dstW) ||
+        cy + boundR <= 0.0f || cy - boundR >= static_cast<float>(dstH)) return;
+
+    int ix0 = ClampInt(static_cast<int>(floorf(cx - boundR)), 0, dstW - 1);
+    int ix1 = ClampInt(static_cast<int>(ceilf(cx + boundR)), 0, dstW - 1);
+    int iy0 = ClampInt(static_cast<int>(floorf(cy - boundR)), 0, dstH - 1);
+    int iy1 = ClampInt(static_cast<int>(ceilf(cy + boundR)), 0, dstH - 1);
+
+    float cosA = cosf(-rotRad);
+    float sinA = sinf(-rotRad);
+    float invScale = static_cast<float>(srcSz - 1) / drawSz;
+    float srcMid = static_cast<float>(srcSz - 1) * 0.5f;
+    bool any = false;
+
+    for (int y = iy0; y <= iy1; ++y) {
+        float dy = (y + 0.5f) - cy;
+        uint32_t* row = dstPixels + static_cast<size_t>(y) * dstW;
+        for (int x = ix0; x <= ix1; ++x) {
+            if (checkClip && sim.IsPixelBehindAnyWindow(x, y)) continue;
+            float dx = (x + 0.5f) - cx;
+            float lx = dx * cosA - dy * sinA;
+            float ly = dx * sinA + dy * cosA;
+            if (flipX) lx = -lx;
+            float u = lx * invScale + srcMid;
+            float v = ly * invScale + srcMid;
+            if (u < 0.0f || u >= static_cast<float>(srcSz - 1) ||
+                v < 0.0f || v >= static_cast<float>(srcSz - 1)) continue;
+            int sx = ClampInt(static_cast<int>(u), 0, srcSz - 2);
+            int sy = ClampInt(static_cast<int>(v), 0, srcSz - 2);
+            float fx = u - static_cast<float>(sx);
+            float fy = v - static_cast<float>(sy);
+            const uint32_t* p = src + sy * srcSz + sx;
+            uint32_t c00 = p[0], c10 = p[1], c01 = p[srcSz], c11 = p[srcSz + 1];
+            if ((c00 | c10 | c01 | c11) == 0) continue;
+            float w00 = (1.0f - fx) * (1.0f - fy);
+            float w10 = fx * (1.0f - fy);
+            float w01 = (1.0f - fx) * fy;
+            float w11 = fx * fy;
+            auto ch = [&](int sh) -> uint32_t {
+                float val = ((c00 >> sh) & 0xFFu) * w00 + ((c10 >> sh) & 0xFFu) * w10 +
+                            ((c01 >> sh) & 0xFFu) * w01 + ((c11 >> sh) & 0xFFu) * w11;
+                return val > 255.0f ? 255u : static_cast<uint32_t>(val + 0.5f);
+            };
+            uint32_t sa = ch(24);
+            if (sa < 2) continue;
+            uint32_t sr = ch(16), sg = ch(8), sb = ch(0);
+            if (globalAlpha != 255) {
+                sa = (sa * globalAlpha + 127u) / 255u;
+                sr = (sr * globalAlpha + 127u) / 255u;
+                sg = (sg * globalAlpha + 127u) / 255u;
+                sb = (sb * globalAlpha + 127u) / 255u;
+            }
+            if (sa < 2) continue;
+            any = true;
+            uint32_t d = row[x];
+            if (d == 0 || sa == 255) {
+                row[x] = (sa << 24) | (sr << 16) | (sg << 8) | sb;
+            } else {
+                uint32_t invA = 255u - sa;
+                uint32_t da = (d >> 24) & 0xFFu, dr = (d >> 16) & 0xFFu, dg = (d >> 8) & 0xFFu, db = d & 0xFFu;
+                uint32_t oa  = sa + (((da * invA) + 128u + (((da * invA) + 128u) >> 8)) >> 8);
+                uint32_t orr = sr + (((dr * invA) + 128u + (((dr * invA) + 128u) >> 8)) >> 8);
+                uint32_t og  = sg + (((dg * invA) + 128u + (((dg * invA) + 128u) >> 8)) >> 8);
+                uint32_t ob  = sb + (((db * invA) + 128u + (((db * invA) + 128u) >> 8)) >> 8);
+                if (oa > 255u) oa = 255u; if (orr > 255u) orr = 255u; if (og > 255u) og = 255u; if (ob > 255u) ob = 255u;
+                row[x] = (oa << 24) | (orr << 16) | (og << 8) | ob;
+            }
+        }
+    }
+    if (outX0) *outX0 = ix0;
+    if (outY0) *outY0 = iy0;
+    if (outX1) *outX1 = ix1;
+    if (outY1) *outY1 = iy1;
+    if (outAny) *outAny = any;
 }
 
 void BlitPropPremul(uint32_t* dstPixels, int dstW, int dstH, const uint32_t* src,
@@ -1475,18 +1563,18 @@ void Renderer::DrawPlow(const SnowSim& sim) {
     if (pl.phase == PlowPhase::Idle || pl.truckDestroyed) return;
 
     if (pl.cleanerKind == CleanerKind::Walker) {
-        // Walking seasonal character cleaner with Shovel (Winter), Broom (Spring), or Rake (Summer/Autumn)!
+        // Walking seasonal character cleaner using the NEW HD companion sprites + animated Shovel / Broom / Rake!
         float s = sim.DpiScale();
         float bx = pl.x;
         float gy = pl.y;
-        float workerX = bx + 17.0f * s;
-        float bladeTipX = bx + 54.0f * s;
+        float workerX = bx + 18.0f * s;
+        float bladeTipX = bx + 56.0f * s;
         Season season = sim.CurrentSeason();
 
         bool checkClip = false;
-        int boundTop = static_cast<int>(gy - 48.0f * s);
-        int boundLeft = static_cast<int>(bx - 14.0f * s);
-        int boundRight = static_cast<int>(bladeTipX + 28.0f * s);
+        int boundTop = static_cast<int>(gy - 64.0f * s);
+        int boundLeft = static_cast<int>(bx - 20.0f * s);
+        int boundRight = static_cast<int>(bladeTipX + 34.0f * s);
         for (int i = 0; i < sim.PileCount(); ++i) {
             const RECT& r = sim.Piles()[i].rect;
             if (r.right > boundLeft && r.left < boundRight && r.bottom > boundTop && r.top < gy) {
@@ -1496,85 +1584,51 @@ void Renderer::DrawPlow(const SnowSim& sim) {
         }
 
         float dir = (pl.phase == PlowPhase::ReversingOut) ? -1.0f : 1.0f;
-        float stepSwing = sinf(pl.walkPhase) * 4.5f * s;
-        float sweepPush = (pl.phase == PlowPhase::EnteringAndClearing) ? sinf(pl.walkPhase * 1.15f) * 3.5f * s : 0.0f;
-        float bob = fabsf(cosf(pl.walkPhase)) * 2.2f * s;
+        float sweepPush = (pl.phase == PlowPhase::EnteringAndClearing) ? sinf(pl.walkPhase * 1.18f) * 4.2f * s : 0.0f;
+        float bob = fabsf(cosf(pl.walkPhase)) * 3.0f * s;
+        float lean = dir * (0.06f + sinf(pl.walkPhase * 1.05f) * 0.045f);
 
-        uint8_t suitR = 232, suitG = 42, suitB = 52;
-        uint8_t trimR = 28,  trimG = 86, trimB = 186;
-        uint8_t headR = 236, headG = 46, headB = 54;
-        switch (pl.cleanerChibi) {
-        case ChibiType::Deadpool:   suitR = 205; suitG = 28; suitB = 38; trimR = 32; trimG = 34; trimB = 42; headR = 212; headG = 32; headB = 42; break;
-        case ChibiType::MoonKnight: suitR = 242; suitG = 246; suitB = 255; trimR = 165; trimG = 225; trimB = 255; headR = 248; headG = 250; headB = 255; break;
-        case ChibiType::Homelander: suitR = 34; suitG = 86; suitB = 196; trimR = 246; trimG = 198; trimB = 44; headR = 252; headG = 214; headB = 182; break;
-        case ChibiType::Scorpion:   suitR = 34; suitG = 36; suitB = 46; trimR = 242; trimG = 178; trimB = 24; headR = 34; headG = 36; headB = 46; break;
-        case ChibiType::SubZero:    suitR = 32; suitG = 38; suitB = 54; trimR = 42; trimG = 148; trimB = 248; headR = 32; headG = 38; headB = 54; break;
-        case ChibiType::Omen:       suitR = 38; suitG = 44; suitB = 78; trimR = 92; trimG = 226; trimB = 255; headR = 38; headG = 44; headB = 78; break;
-        case ChibiType::Gekko:      suitR = 66; suitG = 58; suitB = 104; trimR = 182; trimG = 246; trimB = 48; headR = 224; headG = 174; headB = 140; break;
-        case ChibiType::Batman:     suitR = 68; suitG = 74; suitB = 90; trimR = 245; trimG = 198; trimB = 44; headR = 36; headG = 38; headB = 48; break;
-        case ChibiType::IronMan:    suitR = 214; suitG = 32; suitB = 40; trimR = 248; trimG = 198; trimB = 48; headR = 218; headG = 34; headB = 42; break;
-        case ChibiType::Venom:      suitR = 22; suitG = 24; suitB = 34; trimR = 238; trimG = 242; trimB = 252; headR = 22; headG = 24; headB = 34; break;
-        case ChibiType::Gojo:       suitR = 32; suitG = 38; suitB = 64; trimR = 112; trimG = 232; trimB = 255; headR = 250; headG = 222; headB = 200; break;
-        case ChibiType::Naruto:     suitR = 252; suitG = 124; suitB = 26; trimR = 36; trimG = 48; trimB = 86; headR = 252; headG = 216; headB = 182; break;
-        case ChibiType::Jett:       suitR = 88; suitG = 166; suitB = 226; trimR = 240; trimG = 246; trimB = 255; headR = 248; headG = 216; headB = 190; break;
-        case ChibiType::NoobSaibot: suitR = 22; suitG = 22; suitB = 32; trimR = 132; trimG = 68; trimB = 228; headR = 22; headG = 22; headB = 32; break;
-        case ChibiType::Pikachu:    suitR = 255; suitG = 216; suitB = 42; trimR = 248; trimG = 68; trimB = 64; headR = 255; headG = 218; headB = 46; break;
-        default: break;
-        }
+        // Ground contact shadow hugging the character
+        FillAARoundRect(workerX - 16.0f * s, gy - 2.6f * s, workerX + 16.0f * s, gy + 1.2f * s, 1.8f * s, 108, 14, 18, 28, sim, checkClip);
 
-        // Shadow & Animated Walking Boots
-        FillAARoundRect(workerX - 10.0f * s, gy - 2.2f * s, workerX + 10.0f * s, gy + 0.5f * s, 1.2f * s, 95, 20, 26, 38, sim, checkClip);
-        DrawAACapsule(workerX - 3.0f * s, gy - 11.0f * s - bob, workerX - stepSwing, gy - 2.2f * s, 2.2f * s, 252, trimR, trimG, trimB, sim, checkClip);
-        DrawAACapsule(workerX + 3.0f * s, gy - 11.0f * s - bob, workerX + stepSwing, gy - 2.2f * s, 2.2f * s, 252, trimR, trimG, trimB, sim, checkClip);
+        // HD Companion Sprite with smooth walking bounce & slight forward lean
+        float sprSz = 50.0f * s;
+        int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
+        BlitChibiEventSprite(m_pixels, m_width, m_height, pl.cleanerChibi,
+                             workerX, gy - sprSz * 0.44f - bob, sprSz, lean, (dir < 0.0f),
+                             255, sim, checkClip, &ix0, &iy0, &ix1, &iy1, &drew);
+        if (drew) MarkDirty(ix0, iy0, ix1, iy1);
 
-        // Body & Head
-        float bodyCy = gy - 15.5f * s - bob;
-        float headCy = gy - 28.0f * s - bob;
-        FillAARoundRect(workerX - 7.0f * s, bodyCy - 5.5f * s, workerX + 7.0f * s, bodyCy + 5.5f * s, 4.0f * s, 254, suitR, suitG, suitB, sim, checkClip);
-        FillAARoundRect(workerX - 5.5f * s, bodyCy + 2.0f * s, workerX + 5.5f * s, bodyCy + 4.0f * s, 0.8f * s, 245, trimR, trimG, trimB, sim, checkClip);
-        FillAACircle(workerX, headCy, 9.0f * s, 255, headR, headG, headB, sim, checkClip);
-        if (pl.cleanerChibi == ChibiType::Pikachu) {
-            DrawAACapsule(workerX - 4.0f * s, headCy - 6.0f * s, workerX - 7.0f * s, headCy - 14.0f * s, 1.8f * s, 254, 255, 214, 42, sim, checkClip);
-            DrawAACapsule(workerX + 4.0f * s, headCy - 6.0f * s, workerX + 7.0f * s, headCy - 14.0f * s, 1.8f * s, 254, 255, 214, 42, sim, checkClip);
-            FillAACircle(workerX - 4.0f * s, headCy + 2.5f * s, 1.8f * s, 245, 255, 72, 68, sim, checkClip);
-            FillAACircle(workerX + 4.0f * s, headCy + 2.5f * s, 1.8f * s, 245, 255, 72, 68, sim, checkClip);
-        }
-        FillAACircle(workerX + dir * 2.5f * s, headCy - 0.5f * s, 1.4f * s, 255, 245, 250, 255, sim, checkClip);
-        FillAACircle(workerX + dir * 5.2f * s, headCy - 0.5f * s, 1.4f * s, 255, 245, 250, 255, sim, checkClip);
-
-        // Animated Hand & Seasonal Cleaner Tool (Shovel / Broom / Rake!)
-        float handX = workerX + dir * 7.5f * s + sweepPush * 0.4f;
-        float handY = bodyCy + 1.0f * s;
-        float toolTipX = workerX + dir * 26.0f * s + sweepPush;
-        float toolTipY = gy - 2.2f * s;
-        DrawAACapsule(workerX + dir * 3.0f * s, bodyCy - 1.5f * s, handX, handY, 1.6f * s, 252, suitR, suitG, suitB, sim, checkClip);
-        DrawAACapsule(handX - dir * 5.5f * s, handY - 9.0f * s, toolTipX, toolTipY, 1.25f * s, 254, 152, 102, 54, sim, checkClip); // Wooden pole
+        // Animated Seasonal Cleaner Tool (Shovel / Fan Broom / Leaf Rake) synced to walking push!
+        float handX = workerX + dir * 13.0f * s + sweepPush * 0.45f;
+        float handY = gy - 17.5f * s - bob * 0.7f;
+        float toolTipX = workerX + dir * 32.0f * s + sweepPush;
+        float toolTipY = gy - 2.4f * s;
+        DrawAACapsule(handX - dir * 8.0f * s, handY - 11.0f * s, toolTipX, toolTipY, 1.4f * s, 254, 152, 102, 54, sim, checkClip);
+        DrawAACapsule(handX - dir * 8.5f * s, handY - 11.4f * s, handX - dir * 6.0f * s, handY - 8.4f * s, 1.8f * s, 255, 224, 178, 118, sim, checkClip);
 
         if (season == Season::Winter) {
-            // Steel & Blue Snow Shovel Blade!
-            FillAARoundRect(toolTipX - 3.5f * s, toolTipY - 7.5f * s, toolTipX + 6.5f * s, toolTipY + 1.0f * s, 1.4f * s, 255, 192, 214, 238, sim, checkClip);
-            DrawAACapsule(toolTipX + 6.0f * s, toolTipY - 7.0f * s, toolTipX + 6.8f * s, toolTipY + 0.8f * s, 1.0f * s, 255, 255, 204, 48, sim, checkClip);
+            FillAARoundRect(toolTipX - 4.0f * s, toolTipY - 8.5f * s, toolTipX + 7.5f * s, toolTipY + 1.2f * s, 1.6f * s, 255, 192, 214, 240, sim, checkClip);
+            DrawAACapsule(toolTipX + 6.8f * s, toolTipY - 8.0f * s, toolTipX + 7.6f * s, toolTipY + 1.0f * s, 1.05f * s, 255, 255, 206, 48, sim, checkClip);
         } else if (season == Season::Spring) {
-            // Wide Golden-Pink Bamboo Fan Broom!
-            FillTriangle(toolTipX - 3.5f * s, toolTipY - 6.5f * s, toolTipX - 6.0f * s, toolTipY + 1.2f * s,
-                         toolTipX + 7.5f * s, toolTipY + 1.2f * s, 254, 245, 208, 118, sim, checkClip);
-            DrawAACapsule(toolTipX - 3.5f * s, toolTipY - 6.5f * s, toolTipX + 3.0f * s, toolTipY - 4.0f * s, 1.2f * s, 252, 255, 138, 188, sim, checkClip);
+            FillTriangle(toolTipX - 4.0f * s, toolTipY - 7.5f * s, toolTipX - 7.0f * s, toolTipY + 1.4f * s,
+                         toolTipX + 8.5f * s, toolTipY + 1.4f * s, 254, 245, 208, 118, sim, checkClip);
+            DrawAACapsule(toolTipX - 4.0f * s, toolTipY - 7.5f * s, toolTipX + 3.5f * s, toolTipY - 4.2f * s, 1.3f * s, 252, 255, 138, 188, sim, checkClip);
         } else {
-            // Wide Multi-Prong Garden / Leaf Rake (Грабли)!
             uint8_t rakeR = (season == Season::Autumn) ? 236 : 92;
             uint8_t rakeG = (season == Season::Autumn) ? 138 : 204;
             uint8_t rakeB = (season == Season::Autumn) ? 38  : 84;
-            DrawAACapsule(toolTipX - 3.0f * s, toolTipY - 8.5f * s, toolTipX + 5.5f * s, toolTipY - 4.0f * s, 1.3f * s, 254, rakeR, rakeG, rakeB, sim, checkClip);
+            DrawAACapsule(toolTipX - 3.5f * s, toolTipY - 9.2f * s, toolTipX + 6.2f * s, toolTipY - 4.2f * s, 1.4f * s, 254, rakeR, rakeG, rakeB, sim, checkClip);
             for (int t = 0; t < 4; ++t) {
-                float px = toolTipX - 2.0f * s + t * 2.5f * s;
-                DrawAACapsule(px, toolTipY - 6.5f * s, px + dir * 2.0f * s, toolTipY + 0.8f * s, 0.7f * s, 252, 165, 178, 192, sim, checkClip);
+                float px = toolTipX - 2.2f * s + t * 2.7f * s;
+                DrawAACapsule(px, toolTipY - 7.0f * s, px + dir * 2.2f * s, toolTipY + 1.0f * s, 0.75f * s, 252, 165, 178, 192, sim, checkClip);
             }
         }
-        FillAACircle(handX, handY, 2.0f * s, 255, trimR, trimG, trimB, sim, checkClip);
+        FillAACircle(handX, handY, 2.3f * s, 255, 244, 246, 252, sim, checkClip);
 
         // Progressively growing ball pushed ahead of the shovel / broom / rake!
         if (pl.carriedSnow > 0.2f && pl.phase == PlowPhase::EnteringAndClearing) {
-            float pileR = ClampFloat(2.4f + sqrtf(pl.carriedSnow) * 1.38f, 2.4f, 15.0f) * s;
+            float pileR = ClampFloat(2.6f + sqrtf(pl.carriedSnow) * 1.42f, 2.6f, 16.0f) * s;
             float ballCx = bladeTipX + pileR * 0.45f;
             float ballCy = gy - pileR * 0.65f;
             if (season == Season::Winter) FillShadedSnowball(ballCx, ballCy, pileR, sim, checkClip);
@@ -2016,42 +2070,87 @@ void Renderer::DrawSpecialPlowEvents(const SnowSim& sim) {
 
     if (pl.specialEvent == PlowSpecialEvent::ScorpionHarpoon) {
         float sx = pl.evtX, sy = pl.evtY;
-        // Scorpion sprite in black & gold MK outfit!
-        DrawAACapsule(sx, sy - 26.0f * s, sx, sy - 4.0f * s, 5.2f * s, 252, 28, 30, 38, sim, false);
-        FillTriangle(sx - 5.0f * s, sy - 24.0f * s, sx + 5.0f * s, sy - 24.0f * s, sx, sy - 14.0f * s, 252, 242, 178, 22, sim, false);
-        FillAACircle(sx, sy - 33.0f * s, 7.6f * s, 255, 28, 30, 38, sim, false);
-        FillAARoundRect(sx - 5.8f * s, sy - 32.0f * s, sx + 5.8f * s, sy - 27.0f * s, 1.8f * s, 255, 238, 172, 22, sim, false);
-        FillAACircle(sx - 2.6f * s, sy - 34.0f * s, 1.4f * s, 255, 255, 228, 110, sim, false);
-        FillAACircle(sx + 2.6f * s, sy - 34.0f * s, 1.4f * s, 255, 255, 228, 110, sim, false);
+        float bob = sinf(pl.evtTimer * 6.5f) * 2.0f * s;
+        float sprSz = 62.0f * s;
+        float tilt = (pl.evtStage == 1) ? -0.09f : 0.03f;
+        // Ground shadow + fiery golden aura behind HD Scorpion sprite
+        FillAARoundRect(sx - 18.0f * s, sy - 2.6f * s, sx + 18.0f * s, sy + 1.2f * s, 1.8f * s, 118, 12, 12, 18, sim, false);
+        FillAACircle(sx, sy - sprSz * 0.44f + bob, 24.0f * s, 46, 255, 174, 38, sim, false);
+        int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
+        BlitChibiEventSprite(m_pixels, m_width, m_height, ChibiType::Scorpion,
+                             sx, sy - sprSz * 0.44f + bob, sprSz, tilt, true,
+                             255, sim, false, &ix0, &iy0, &ix1, &iy1, &drew);
+        if (drew) MarkDirty(ix0, iy0, ix1, iy1);
 
         if (pl.evtStage <= 1) {
             float reach = (pl.evtStage == 0) ? ClampFloat(pl.evtTimer / 0.35f, 0.0f, 1.0f) : 1.0f;
-            float tipX = sx - 6.0f * s + (truckFrontX - (sx - 6.0f * s)) * reach;
-            float tipY = sy - 20.0f * s + (truckMidY - (sy - 20.0f * s)) * reach;
-            DrawAACapsule(sx - 6.0f * s, sy - 20.0f * s, tipX, tipY, 1.6f * s, 245, 255, 198, 52, sim, false);
-            FillAACircle(tipX, tipY, 3.6f * s, 255, 255, 235, 120, sim, false);
+            float ox = sx - 16.0f * s, oy = sy - 26.0f * s + bob;
+            float tipX = ox + (truckFrontX - ox) * reach;
+            float tipY = oy + (truckMidY - oy) * reach;
+            // Whip-curved chain segments + glowing kunai spearhead!
+            const int segs = 7;
+            float pxPrev = ox, pyPrev = oy;
+            for (int k = 1; k <= segs; ++k) {
+                float t = static_cast<float>(k) / segs;
+                float whip = sinf(t * 3.14159f) * sinf(pl.evtTimer * 18.0f) * (pl.evtStage == 0 ? 5.0f : 1.8f) * s;
+                float nx = ox + (tipX - ox) * t;
+                float ny = oy + (tipY - oy) * t + whip;
+                DrawAACapsule(pxPrev, pyPrev, nx, ny, 1.8f * s, 195, 255, 178, 36, sim, false);
+                DrawAACapsule(pxPrev, pyPrev, nx, ny, 0.85f * s, 255, 255, 240, 172, sim, false);
+                pxPrev = nx; pyPrev = ny;
+            }
+            FillAACircle(tipX, tipY, 7.0f * s, 125, 255, 176, 42, sim, false);
+            FillTriangle(tipX - 9.0f * s, tipY, tipX + 3.0f * s, tipY - 4.5f * s, tipX + 3.0f * s, tipY + 4.5f * s,
+                         255, 255, 238, 145, sim, false);
         }
     } else if (pl.specialEvent == PlowSpecialEvent::SubZeroFreeze) {
         float sx = pl.evtX, sy = pl.evtY;
-        // Sub-Zero MK sprite in black & sapphire ice!
-        DrawAACapsule(sx, sy - 26.0f * s, sx, sy - 4.0f * s, 5.2f * s, 252, 26, 32, 46, sim, false);
-        FillTriangle(sx - 5.0f * s, sy - 24.0f * s, sx + 5.0f * s, sy - 24.0f * s, sx, sy - 14.0f * s, 252, 34, 132, 238, sim, false);
-        FillAACircle(sx, sy - 33.0f * s, 7.6f * s, 255, 26, 32, 46, sim, false);
-        FillAARoundRect(sx - 5.8f * s, sy - 32.0f * s, sx + 5.8f * s, sy - 27.0f * s, 1.8f * s, 255, 32, 128, 236, sim, false);
-        FillAACircle(sx - 2.6f * s, sy - 34.0f * s, 1.4f * s, 255, 165, 242, 255, sim, false);
-        FillAACircle(sx + 2.6f * s, sy - 34.0f * s, 1.4f * s, 255, 165, 242, 255, sim, false);
+        float bob = sinf(pl.evtTimer * 5.8f) * 2.0f * s;
+        float sprSz = 62.0f * s;
+        float tilt = (pl.evtStage == 1) ? -0.07f : 0.02f;
+        // Ground shadow + icy sapphire halo behind HD Sub-Zero sprite
+        FillAARoundRect(sx - 18.0f * s, sy - 2.6f * s, sx + 18.0f * s, sy + 1.2f * s, 1.8f * s, 112, 10, 20, 36, sim, false);
+        FillAACircle(sx, sy - sprSz * 0.44f + bob, 26.0f * s, 52, 72, 196, 255, sim, false);
+        int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
+        BlitChibiEventSprite(m_pixels, m_width, m_height, ChibiType::SubZero,
+                             sx, sy - sprSz * 0.44f + bob, sprSz, tilt, true,
+                             255, sim, false, &ix0, &iy0, &ix1, &iy1, &drew);
+        if (drew) MarkDirty(ix0, iy0, ix1, iy1);
 
         if (pl.evtStage == 1) {
-            // Icy frost blast toward truck wave!
-            DrawAACapsule(sx - 7.0f * s, sy - 21.0f * s, truckFrontX, truckMidY, 4.2f * s, 160, 120, 232, 255, sim, false);
-            DrawAACapsule(sx - 7.0f * s, sy - 21.0f * s, truckFrontX, truckMidY, 1.6f * s, 245, 225, 252, 255, sim, false);
+            float ox = sx - 16.0f * s, oy = sy - 26.0f * s + bob;
+            DrawAACapsule(ox, oy, truckFrontX, truckMidY, 7.2f * s, 85, 86, 212, 255, sim, false);
+            DrawAACapsule(ox, oy, truckFrontX, truckMidY, 3.8f * s, 180, 148, 238, 255, sim, false);
+            DrawAACapsule(ox, oy, truckFrontX, truckMidY, 1.4f * s, 250, 240, 254, 255, sim, false);
+            // Frost burst impact flare on the truck nose
+            float pulse = 0.8f + 0.25f * sinf(pl.evtTimer * 24.0f);
+            FillAACircle(truckFrontX, truckMidY, 18.0f * s * pulse, 92, 140, 232, 255, sim, false);
+            FillAACircle(truckFrontX, truckMidY, 8.5f * s * pulse, 210, 232, 252, 255, sim, false);
         }
     } else { // OmenPortal
         float vx = pl.evtX, vy = pl.evtY;
-        float rOuter = (18.0f + sinf(pl.evtTimer * 8.0f) * 3.0f) * scaleMul * s;
-        FillAACircle(vx, vy, rOuter + 6.0f * s, 130, 132, 62, 245, sim, false);
-        FillAACircle(vx, vy, rOuter, 220, 32, 18, 66, sim, false);
-        FillAACircle(vx, vy, rOuter * 0.52f, 245, 16, 10, 28, sim, false);
+        float rOuter = (22.0f + sinf(pl.evtTimer * 8.0f) * 3.5f) * scaleMul * s;
+        FillAACircle(vx, vy, rOuter + 10.0f * s, 96, 132, 62, 245, sim, false);
+        FillAACircle(vx, vy, rOuter + 3.0f * s, 175, 82, 34, 172, sim, false);
+        FillAACircle(vx, vy, rOuter, 235, 28, 14, 58, sim, false);
+        FillAACircle(vx, vy, rOuter * 0.56f, 250, 12, 8, 22, sim, false);
+        // HD Omen emerging from his swirling violet shadow vortex!
+        float omenFade = ClampFloat(sinf(ClampFloat(pl.evtTimer * 1.15f, 0.0f, 3.14159f)), 0.0f, 1.0f);
+        float omenSz = (52.0f + sinf(pl.evtTimer * 5.0f) * 2.5f) * scaleMul * s;
+        int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
+        BlitChibiEventSprite(m_pixels, m_width, m_height, ChibiType::Omen,
+                             vx, vy - 6.0f * s + sinf(pl.evtTimer * 4.2f) * 3.0f * s,
+                             omenSz, sinf(pl.evtTimer * 3.0f) * 0.06f, true,
+                             static_cast<uint8_t>(240.0f * omenFade), sim, false,
+                             &ix0, &iy0, &ix1, &iy1, &drew);
+        if (drew) MarkDirty(ix0, iy0, ix1, iy1);
+        // Orbiting shadow wisps
+        for (int k = 0; k < 4; ++k) {
+            float a = pl.evtTimer * 5.2f + k * 1.5708f;
+            float wx = vx + cosf(a) * rOuter * 0.88f;
+            float wy = vy + sinf(a) * rOuter * 0.72f;
+            FillAACircle(wx, wy, 3.2f * s, 195, 168, 102, 255, sim, false);
+        }
     }
 }
 
@@ -2109,51 +2208,56 @@ void Renderer::DrawHomelanderAttack(const SnowSim& sim) {
     // Expanding fiery shockwave ring on explosion
     if (pl.blastTimer > 0.0f && pl.blastTimer < 0.7f) {
         float t = pl.blastTimer / 0.7f;
-        float rOuter = (18.0f + t * 130.0f) * s;
-        uint8_t aCore = static_cast<uint8_t>((1.0f - t) * 210.0f);
+        float rOuter = (18.0f + t * 138.0f) * s;
+        uint8_t aCore = static_cast<uint8_t>((1.0f - t) * 225.0f);
         if (t < 0.35f) {
-            FillAACircle(pl.blastX, pl.blastY, rOuter * 0.55f, aCore, 255, 210, 120, sim, false);
+            FillAACircle(pl.blastX, pl.blastY, rOuter * 0.55f, aCore, 255, 222, 138, sim, false);
         }
-        FillAACircle(pl.blastX, pl.blastY, rOuter, static_cast<uint8_t>(aCore * 0.35f), 255, 110, 35, sim, false);
+        FillAACircle(pl.blastX, pl.blastY, rOuter, static_cast<uint8_t>(aCore * 0.38f), 255, 110, 35, sim, false);
     }
 
     if (pl.phase != PlowPhase::HomelanderAttack || pl.hlStage == HomelanderStage::None) return;
 
+    float hoverBob = sinf(pl.hlTimer * 5.2f) * 3.5f * s;
     float hx = pl.hlX;
-    float hy = pl.hlY;
-    float hs = 1.35f * s;
-
-    // Red flowing cape
-    DrawAACapsule(hx, hy - 2.0f * hs, hx - 9.0f * hs, hy + 16.0f * hs, 6.5f * hs, 245, 206, 26, 36, sim, false);
-    DrawAACapsule(hx, hy - 2.0f * hs, hx + 8.0f * hs, hy + 15.0f * hs, 5.5f * hs, 245, 178, 22, 30, sim, false);
-    // Blue suit + gold eagle shoulders
-    DrawAACapsule(hx, hy + 1.0f * hs, hx, hy + 16.0f * hs, 5.8f * hs, 254, 32, 78, 184, sim, false);
-    FillAACircle(hx - 5.2f * hs, hy + 2.5f * hs, 2.4f * hs, 255, 246, 194, 42, sim, false);
-    FillAACircle(hx + 5.2f * hs, hy + 2.5f * hs, 2.4f * hs, 255, 246, 194, 42, sim, false);
-    // Head & blonde hair
-    FillAACircle(hx, hy - 7.5f * hs, 8.2f * hs, 255, 252, 212, 182, sim, false);
-    FillAARoundRect(hx - 8.2f * hs, hy - 16.0f * hs, hx + 8.2f * hs, hy - 10.5f * hs, 4.0f * hs, 255, 246, 208, 66, sim, false);
-
-    // Eyes (blue -> glowing crimson -> twin blazing lasers!)
+    float hy = pl.hlY + hoverBob;
+    float sprSz = 78.0f * s;
     bool laserGlow = (pl.hlStage == HomelanderStage::Charging || pl.hlStage == HomelanderStage::FiringLaser);
-    uint8_t er = laserGlow ? 255 : 62, eg = laserGlow ? 42 : 145, eb = laserGlow ? 42 : 245;
-    float eL = hx - 3.0f * hs, eR = hx + 3.0f * hs, ey = hy - 7.2f * hs;
+    float tilt = (pl.hlStage == HomelanderStage::FiringLaser) ? 0.06f : sinf(pl.hlTimer * 2.6f) * 0.04f;
+
+    // Dramatic red/gold atmospheric hover halo behind HD Homelander sprite
+    FillAACircle(hx, hy, sprSz * (laserGlow ? 0.48f : 0.38f), laserGlow ? 68 : 34,
+                 laserGlow ? 255 : 220, laserGlow ? 54 : 184, laserGlow ? 48 : 88, sim, false);
+
+    int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0; bool drew = false;
+    BlitChibiEventSprite(m_pixels, m_width, m_height, ChibiType::Homelander,
+                         hx, hy, sprSz, tilt, false, 255, sim, false,
+                         &ix0, &iy0, &ix1, &iy1, &drew);
+    if (drew) MarkDirty(ix0, iy0, ix1, iy1);
+
+    // Eyes aligned to HD chibi Homelander face region (~y - 0.16*sz, x +/- 0.085*sz)
+    float eL = hx - 6.6f * s, eR = hx + 6.6f * s, ey = hy - 12.2f * s;
     if (laserGlow) {
-        FillAACircle(eL, ey, 3.8f * hs, 165, 255, 45, 45, sim, false);
-        FillAACircle(eR, ey, 3.8f * hs, 165, 255, 45, 45, sim, false);
+        float pulse = 0.85f + 0.25f * sinf(pl.hlTimer * 28.0f);
+        FillAACircle(eL, ey, 6.2f * s * pulse, 175, 255, 42, 42, sim, false);
+        FillAACircle(eR, ey, 6.2f * s * pulse, 175, 255, 42, 42, sim, false);
+        FillAACircle(eL, ey, 2.2f * s, 255, 255, 238, 224, sim, false);
+        FillAACircle(eR, ey, 2.2f * s, 255, 255, 238, 224, sim, false);
     }
-    FillAACircle(eL, ey, 1.8f * hs, 255, er, eg, eb, sim, false);
-    FillAACircle(eR, ey, 1.8f * hs, 255, er, eg, eb, sim, false);
 
     if (pl.hlStage == HomelanderStage::FiringLaser) {
         float scaleMul = pl.isGiant ? 2.15f : 1.0f;
         float tx = pl.x + 58.0f * scaleMul * s;
         float ty = pl.y - 22.0f * scaleMul * s;
-        // Outer red laser aura + hot white-core beam!
-        DrawAACapsule(eL, ey, tx - 6.0f * s, ty, 3.2f * s, 210, 255, 40, 40, sim, false);
-        DrawAACapsule(eR, ey, tx + 6.0f * s, ty, 3.2f * s, 210, 255, 40, 40, sim, false);
-        DrawAACapsule(eL, ey, tx - 6.0f * s, ty, 1.3f * s, 255, 255, 228, 220, sim, false);
-        DrawAACapsule(eR, ey, tx + 6.0f * s, ty, 1.3f * s, 255, 255, 228, 220, sim, false);
+        // Multi-layer crimson outer plasma + blinding hot white core!
+        DrawAACapsule(eL, ey, tx - 6.0f * s, ty, 5.4f * s, 105, 255, 36, 36, sim, false);
+        DrawAACapsule(eR, ey, tx + 6.0f * s, ty, 5.4f * s, 105, 255, 36, 36, sim, false);
+        DrawAACapsule(eL, ey, tx - 6.0f * s, ty, 2.8f * s, 225, 255, 62, 54, sim, false);
+        DrawAACapsule(eR, ey, tx + 6.0f * s, ty, 2.8f * s, 225, 255, 62, 54, sim, false);
+        DrawAACapsule(eL, ey, tx - 6.0f * s, ty, 1.2f * s, 255, 255, 244, 232, sim, false);
+        DrawAACapsule(eR, ey, tx + 6.0f * s, ty, 1.2f * s, 255, 255, 244, 232, sim, false);
+        FillAACircle(tx, ty, 16.0f * s, 145, 255, 118, 42, sim, false);
+        FillAACircle(tx, ty, 7.5f * s, 250, 255, 240, 198, sim, false);
     }
 }
 

@@ -215,6 +215,36 @@ struct AppSettings {
     bool notchShowDndBadge     = true;
     bool hoverExpandEnabled    = false;
     bool useClassicFigurines   = false;
+    int winTaskbarGlassStyle   = 0;     // 0=Default, 1=Clear, 2=AcrylicBlur, 3=DarkGlass
+    int winAccentPreset        = 0;     // 0..7 iOS/macOS palettes
+    bool wallDarkMode          = true;
+    bool wallAutoSeason        = false;
+    int wallCurrentIdx         = -1;
+    wchar_t origWallpaperPath[MAX_PATH] = {};
+    // Desktop Widgets (14) + Full Internal/External Styles + Lock + 5-Line Karaoke
+    bool widgetsEnabled        = false;
+    bool widgetsLocked         = false;
+    uint32_t widgetMask        = 0x0FFFu; // bits 0..13 for 14 widgets
+    int widgetMaterial         = 0;       // 0=macOS Liquid, 1=Graphite, 2=OLED, 3=Porcelain, 4=Frost Light, 5=Floating, 6=Glass, 7=Tint
+    int widgetShadow           = 1;       // 0=None, 1=Soft, 2=Deep
+    int widgetBorder           = 1;       // 0=None, 1=Thin, 2=Bright
+    int widgetSizePct          = 100;     // 85, 100, 120
+    int widgetOpacityPct       = 88;      // 40, 65, 85, 100
+    int widgetCornerStyle      = 1;       // 0=Sharp, 1=Rounded, 2=Soft
+    int widgetAccentPreset     = 0;       // 0=White, 1=Cyan, 2=Sakura, 3=Emerald, 4=Amber, 5=Indigo
+    int widgetFontStyle        = 0;       // 0=Segoe UI Variable, 1=Segoe UI, 2=Bahnschrift, 3=Consolas
+    bool widgetClock24h        = true;
+    bool widgetShowSeconds     = true;
+    bool widgetShowDate        = true;
+    bool widgetShowCity        = true;
+    bool widgetShowWeatherExtra = true;
+    int widgetEqStyle          = 0;       // 0=Bars, 1=Dots, 2=Mirror Wave
+    int widgetDotStyle         = 0;       // 0=Round LED, 1=Square Pixel, 2=Soft Glow
+    int widgetPaddingMode      = 1;       // 0=Compact, 1=Balanced, 2=Airy
+    bool widgetShowHeader      = true;
+    bool widgetShowBorderShine = true;
+    bool desktopLyricsEnabled  = false;
+    int desktopLyricsSize      = 1;       // 0=Compact, 1=Large, 2=Cinema
     float usdRubRate           = 0.0f;
     float usdRubPrevRate       = 0.0f;
     int usdRubLastDay          = 0;

@@ -37,7 +37,7 @@ cl /nologo /std:c++17 /utf-8 /O2 /Os /GL /MT /EHsc- /GR- /W4 /WX- /DUNICODE /D_U
     src\main.cpp src\window_tracker.cpp src\snow_sim.cpp src\renderer.cpp ^
     src\audio_monitor.cpp src\audio_eq.cpp src\hw_monitor.cpp src\net_json.cpp ^
     src\media_session.cpp src\weather_service.cpp src\t9_engine.cpp src\global_t9.cpp src\device_battery.cpp ^
-    src\settings_wnd.cpp src\chibi_engine.cpp src\dynamic_island.cpp build\app.res ^
+    src\settings_wnd.cpp src\chibi_engine.cpp src\dynamic_island.cpp src\win_theme.cpp src\desktop_widgets.cpp build\app.res ^
     /Fe:build\DesktopSnow.exe /Fo:build\ ^
     /link /LTCG /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF /INCREMENTAL:NO ^
     user32.lib gdi32.lib shell32.lib dwmapi.lib advapi32.lib ole32.lib oleaut32.lib winhttp.lib runtimeobject.lib shcore.lib windowscodecs.lib setupapi.lib comdlg32.lib

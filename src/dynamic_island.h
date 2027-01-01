@@ -167,6 +167,10 @@ public:
     void SetStopwatchModeForTest(bool on) { m_stopwatchMode = on; m_stopwatchSec = 0.0f; m_timerRunning = on; }
     bool IsStopwatchRunning() const { return m_stopwatchMode && m_timerRunning; }
     float StopwatchSec() const { return m_stopwatchSec; }
+    void GetDesktopLyrics(wchar_t* prev2Out, wchar_t* prevOut, wchar_t* curOut, wchar_t* nextOut, wchar_t* next2Out,
+                          int cap, bool* playingOut, bool* hasLrcOut, wchar_t* titleOut = nullptr, wchar_t* artistOut = nullptr,
+                          int64_t* posOut = nullptr, int64_t* durOut = nullptr, const uint32_t** coverOut = nullptr) const;
+    void ControlMedia(int action); // 0=Prev, 1=PlayPause, 2=Next
 
     ChibiEngine& Chibi() { return m_chibiEngine; }
     AudioEqEngine& EqEngine() { return m_eqEngine; }

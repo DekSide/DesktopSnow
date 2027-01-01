@@ -64,6 +64,57 @@ enum class SettingsAction : int {
     LockPc,
     SetCompanionTab,
     SetNotchSubTab,
+    // Tab 6: Windows Liquid Glass customization
+    WinApplyIosPreset,
+    WinResetDefaults,
+    WinSetTaskbarGlass,
+    WinToggleTransparency,
+    WinToggleAppsDark,
+    WinToggleSystemDark,
+    WinToggleTitlebarAccent,
+    WinSetAccentPreset,
+    WinToggleTaskbarCenter,
+    WinToggleTaskbarAutoHide,
+    WinToggleTaskbarMinimal,
+    WinToggleAnimations,
+    WinToggleFastMenus,
+    WinRestartExplorer,
+    WinOpenColorsSettings,
+    WinOpenWindhawk,
+    WinCopyWindhawkGuide,
+    // Tab 7: Custom macOS Wallpapers
+    WallApply,
+    WallToggleDarkMode,
+    WallToggleAutoSeason,
+    WallRestoreOriginal,
+    WallOpenFolder,
+    // Tab 8: 14 Desktop Widgets + Lock + Full Internal/External Styles + 5-Line Karaoke
+    ToggleWidgets,
+    ToggleWidgetsLock,
+    ToggleWidgetItem,
+    WidgetsEnableAll,
+    WidgetsResetPos,
+    SetWidgetMaterial,
+    SetWidgetShadow,
+    SetWidgetBorder,
+    SetWidgetSize,
+    SetWidgetOpacity,
+    SetWidgetCorner,
+    SetWidgetAccent,
+    SetWidgetFontStyle,
+    ToggleWidgetClock24h,
+    ToggleWidgetSeconds,
+    ToggleWidgetDate,
+    ToggleWidgetCity,
+    ToggleWidgetWeatherExtra,
+    SetWidgetEqStyle,
+    SetWidgetDotStyle,
+    SetWidgetPaddingMode,
+    ToggleWidgetHeader,
+    ToggleWidgetBorderShine,
+    ToggleDesktopLyrics,
+    SetDesktopLyricsSize,
+    SetWidgetSubTab,
     TogglePerch,
     TriggerGuest,
     ToggleT9,
@@ -121,6 +172,7 @@ private:
     void DrawAALine(float x0, float y0, float x1, float y1, float halfW, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
     void DrawChibiSprite(ChibiType type, float cx, float cy, float size, uint8_t alpha = 255);
     void DrawNavIcon(int idx, float cx, float cy, float sz, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+    void DrawWallpaperThumb(int idx, bool dark, int x0, int y0, int x1, int y1, bool active, bool hovered, uint8_t acR, uint8_t acG, uint8_t acB);
     void DrawSeasonEmblem(int seasonIdx, float cx, float cy, float sz, uint8_t a);
     void DrawThemePillArt(float x0, float y0, float x1, float y1, IslandTheme th, uint8_t opacityPct = 60, bool showPreviewClock = false);
 
@@ -140,8 +192,10 @@ private:
     bool m_isPerched = false;
     bool m_isAutostart = false;
     float m_dpi = 1.0f;
-    int m_tab = 0; // 0=Осадки, 1=Остров, 2=Чёлка, 3=Персонажи/Питомцы, 4=Т9, 5=Система
+    int m_tab = 0; // 0=Осадки, 1=Остров, 2=Чёлка, 3=Персонажи/Питомцы, 4=Т9, 5=Система, 6=Жидкое стекло, 7=Обои macOS, 8=Виджеты и фон
     int m_notchSubTab = 0; // 0=Стиль, 1=Форма, 2=Опции
+    int m_widgetSubTab = 0; // 0=Набор (14), 1=Внешний вид, 2=Внутри, 3=Караоке
+    int m_glassSubTab = 0;
     bool m_searchFocused = false;
     wchar_t m_search[36] = L"";
     int m_hoverIdx = -1;

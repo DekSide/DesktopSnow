@@ -2065,6 +2065,53 @@ void DynamicIsland::ForceCollapse() {
     }
 }
 
+void DynamicIsland::GetDesktopLyrics(wchar_t* prev2Out, wchar_t* prevOut, wchar_t* curOut, wchar_t* nextOut, wchar_t* next2Out,
+                                     int cap, bool* playingOut, bool* hasLrcOut, wchar_t* titleOut, wchar_t* artistOut,
+                                     int64_t* posOut, int64_t* durOut, const uint32_t** coverOut) const {
+    if (prev2Out && cap > 0) prev2Out[0] = 0;
+    if (prevOut && cap > 0)  prevOut[0] = 0;
+    if (curOut && cap > 0)   curOut[0] = 0;
+    if (nextOut && cap > 0)  nextOut[0] = 0;
+    if (next2Out && cap > 0) next2Out[0] = 0;
+    if (titleOut && cap > 0) lstrcpynW(titleOut, m_trackTitle, cap);
+    if (artistOut && cap > 0) lstrcpynW(artistOut, m_trackArtist, cap);
+    if (playingOut) *playingOut = (m_hasMedia && m_isPlaying);
+    if (hasLrcOut)  *hasLrcOut  = (m_hasMedia && m_lyricCount > 0);
+    if (coverOut)   *coverOut   = m_hasCover ? m_coverPixels : nullptr;
+
+    uint64_t nowMs = GetTickCount64();
+    int64_t livePosMs = m_posMs;
+    if (m_hasMedia && m_isPlaying && nowMs > m_tlStampMs) livePosMs += static_cast<int64_t>(nowMs - m_tlStampMs);
+    if (m_durMs > 0 && livePosMs > m_durMs) livePosMs = m_durMs;
+    if (posOut) *posOut = livePosMs;
+    if (durOut) *durOut = m_durMs;
+
+    if (!m_hasMedia || m_lyricCount <= 0) {
+        if (m_hasMedia && curOut && cap > 0) lstrcpynW(curOut, m_trackTitle, cap);
+        return;
+    }
+    int64_t syncPos = livePosMs + m_lyricOffsetMs;
+    int idx = -1;
+    for (int i = 0; i < m_lyricCount; ++i) {
+        if (m_lyrics[i].timeMs <= syncPos + 120) idx = i;
+        else break;
+    }
+    if (idx < 0) idx = 0;
+    if (idx - 2 >= 0 && prev2Out) lstrcpynW(prev2Out, m_lyrics[idx - 2].text, cap);
+    if (idx - 1 >= 0 && prevOut)  lstrcpynW(prevOut,  m_lyrics[idx - 1].text, cap);
+    if (curOut)                   lstrcpynW(curOut,   m_lyrics[idx].text, cap);
+    if (idx + 1 < m_lyricCount && nextOut)  lstrcpynW(nextOut,  m_lyrics[idx + 1].text, cap);
+    if (idx + 2 < m_lyricCount && next2Out) lstrcpynW(next2Out, m_lyrics[idx + 2].text, cap);
+}
+
+void DynamicIsland::ControlMedia(int action) {
+    if (!m_mediaPtr) return;
+    if (action == 0) m_mediaPtr->SkipPrevious();
+    else if (action == 1) m_mediaPtr->TogglePlayPause();
+    else if (action == 2) m_mediaPtr->SkipNext();
+    m_forceRedraw = true;
+}
+
 bool DynamicIsland::SelfTestKaraokeGlow(const AudioTelemetry& audio, const HardwareTelemetry& hw) {
     bool prevHas = m_hasMedia, prevPlay = m_isPlaying, prevExp = m_expanded;
     int prevCnt = m_lyricCount;
@@ -6732,7 +6779,7 @@ void DynamicIsland::Update(float dt, const AudioTelemetry& audio, const Hardware
         }
     }
 
-    // Poll lightweight media metadata & weather snapshot
+    // Poll lightweight media metadata & weather snapshot (always update lyrics & weather when playing!)
     media.SetFastPoll(m_expanded && m_activeTab == IslandTab::Music || m_isPlaying);
     uint32_t newCovVer = m_coverVer, newLyrVer = m_lyricsVer;
     media.CopyLiveState(&m_hasMedia, &m_isPlaying, m_trackTitle, 96, m_trackArtist, 64,
